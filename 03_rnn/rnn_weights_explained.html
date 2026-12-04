@@ -18,6 +18,7 @@
 --bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111412,#e6f2ec);--mute:light-dark(#545c58,#9db3a8);
 --rule:light-dark(#dfe4e1,#1d3329);--panel:light-dark(#f6f8f7,#0a2018);
 --wx:light-dark(#00875a,#2fd197);--wh:light-dark(#c2185b,#ff7aa8);--wy:light-dark(#111412,#e6f2ec);
+--pos:light-dark(#2f6fd6,#6fa3ff);--neg:light-dark(#e07b00,#ffa64d);
 --band:light-dark(#00a86b,#0b3a27);--bandink:light-dark(#04140d,#e6f2ec);--pink:light-dark(#ffd6e0,#3a1424)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -68,6 +69,7 @@ input[type=range]{width:100%;accent-color:var(--wh);min-height:44px}
 .mats{display:flex;flex-wrap:wrap;gap:14px;font:13.5px "JetBrains Mono",monospace;margin-top:6px}
 .mat{display:grid;gap:3px}
 .mat div{padding:4px 7px;border-radius:6px;text-align:right;white-space:nowrap}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px;border:1px solid var(--rule)}
 .mt{width:auto;border-collapse:separate;border-spacing:3px;font:13.5px "JetBrains Mono",monospace}
 .mt td{padding:4px 8px;border:0;border-radius:6px;text-align:right;white-space:nowrap}
 .mt th{font:12.5px "Schibsted Grotesk",sans-serif;color:var(--mute);border:0;padding:2px 6px;text-align:right;white-space:nowrap}
@@ -120,6 +122,7 @@ ol.conf li{margin-bottom:10px}
 <section class="band" style="padding-top:0"><div class="wrap">
 <h2>Now run it over time</h2>
 <p>An RNN reads a sequence one item at a time and runs that <i>same cell</i> at every step. Drawn once per step, it looks like this. <b>The columns are time steps, not layers.</b> There is still only one hidden layer, with one W<sub>x</sub>, one W<sub>h</sub> and one W<sub>y</sub>, reused at every step. Press <b>Next step</b> and follow the numbers.</p>
+<p class="note" style="margin:0"><span class="sw" style="background:color-mix(in srgb,var(--pos) 50%,var(--bg))"></span>positive value &nbsp; <span class="sw" style="background:color-mix(in srgb,var(--neg) 50%,var(--bg))"></span>negative value &nbsp; (stronger shade = larger magnitude; arrow colours show which weight)</p>
 <div class="scroll"><svg id="unrolled" viewBox="0 0 1040 372" role="img" aria-label="An RNN unrolled over four time steps. At each step the input enters through W_x, the previous hidden state enters through W_h, and the output leaves through W_y."></svg></div>
 
 <div class="grid2">
@@ -150,7 +153,7 @@ ol.conf li{margin-bottom:10px}
       <button id="hand">Hand-picked</button>
       <button id="rand">Random init</button>
     </div>
-    <p class="note" style="margin:0 0 6px">Using: <b id="wsrc">hand-picked round numbers</b>. Each <b>row</b> is a neuron <b>receiving</b> the signal, each <b>column</b> a neuron <b>sending</b> it. Row i holds the weights in hidden neuron i's sum.</p>
+    <p class="note" style="margin:0 0 6px">Using: <b id="wsrc">hand-picked round numbers</b>. Each <b>row</b> is a neuron <b>receiving</b> the signal, each <b>column</b> a neuron <b>sending</b> it. Row i holds the weights in hidden neuron i's sum. Shading: blue positive, orange negative.</p>
     <div class="mats" id="mats"></div>
   </div>
 </div>
@@ -294,7 +297,7 @@ function sim(){
   }
   return {x,s,hs,pre,ys};
 }
-const tint=v=>{const p=Math.round(Math.min(1,Math.abs(v))*55);return `background:color-mix(in srgb,var(${v>=0?'--wx':'--wh'}) ${p}%,var(--bg))`};
+const tint=v=>{const p=Math.round(Math.min(1,Math.abs(v))*55);return `background:color-mix(in srgb,var(${v>=0?'--pos':'--neg'}) ${p}%,var(--bg))`};
 const ftint=v=>tint(v).replace('background','fill');
 function circ(x,y,v,show,r=20){return `<circle cx="${x}" cy="${y}" r="${r}" style="${show?ftint(v):'fill:var(--bg)'};stroke:var(--ink)" stroke-width="1.6"/>`+txt(x,y+4,show?fmt(v):'?','middle','val')}
 function drawUnrolled(S){
