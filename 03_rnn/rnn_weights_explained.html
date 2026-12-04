@@ -150,12 +150,9 @@ ol.conf li{margin-bottom:10px}
       <button id="hand">Hand-picked</button>
       <button id="rand">Random init</button>
     </div>
+    <p class="note" style="margin:0 0 6px">Using: <b id="wsrc">hand-picked round numbers</b>. Each <b>row</b> is a neuron <b>receiving</b> the signal, each <b>column</b> a neuron <b>sending</b> it. Row i holds the weights in hidden neuron i's sum.</p>
+    <div class="mats" id="mats"></div>
   </div>
-</div>
-<div class="card" style="margin-top:20px">
-  <h3>The weights used above: <span id="wsrc">hand-picked round numbers</span></h3>
-  <p class="note" style="margin-top:6px">Each <b>row</b> is a neuron <b>receiving</b> the signal, each <b>column</b> a neuron <b>sending</b> it. Row i holds exactly the weights in hidden neuron i's sum on the left.</p>
-  <div class="mats" id="mats"></div>
 </div>
 <p class="note" style="margin-top:10px">Same sizes as the cell diagram: 2 inputs, 3 hidden neurons, 1 output. Biases are set to 0 to keep the sums short.</p>
 </div></section>
