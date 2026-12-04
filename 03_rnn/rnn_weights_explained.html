@@ -40,10 +40,10 @@ b.wx,b.wh,b.wy,.tag{font-weight:700}
 .card svg{display:block;width:100%;height:auto;max-height:380px;margin:6px 0 8px}
 .card p{font-size:15.5px;margin:0}
 svg text{font:13px "Schibsted Grotesk",sans-serif;fill:var(--ink)}
-svg .val{font:600 12px "JetBrains Mono",monospace}
+svg .val{font:600 11px "JetBrains Mono",monospace}
 svg .wl{font-weight:800;font-size:15px}
 .scroll{overflow-x:auto}
-#unrolled{display:block;width:100%;min-width:720px;height:auto}
+#unrolled{display:block;width:100%;min-width:780px;height:auto}
 .past{opacity:.5}.future{opacity:.16}
 .hi{fill:var(--panel);stroke:var(--rule)}
 .grid2{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;margin-top:18px}
@@ -68,6 +68,10 @@ input[type=range]{width:100%;accent-color:var(--wh);min-height:44px}
 .mats{display:flex;flex-wrap:wrap;gap:14px;font:13.5px "JetBrains Mono",monospace;margin-top:6px}
 .mat{display:grid;gap:3px}
 .mat div{padding:4px 7px;border-radius:6px;text-align:right;white-space:nowrap}
+.mt{width:auto;border-collapse:separate;border-spacing:3px;font:13.5px "JetBrains Mono",monospace}
+.mt td{padding:4px 8px;border:0;border-radius:6px;text-align:right;white-space:nowrap}
+.mt th{font:12.5px "Schibsted Grotesk",sans-serif;color:var(--mute);border:0;padding:2px 6px;text-align:right;white-space:nowrap}
+.mats{gap:22px !important}
 .mname{font:700 14px "Schibsted Grotesk",sans-serif;margin-bottom:4px}
 .note{font-size:14px;color:var(--mute)}
 table{border-collapse:collapse;width:100%;font-size:15px}
@@ -116,7 +120,7 @@ ol.conf li{margin-bottom:10px}
 <section class="band" style="padding-top:0"><div class="wrap">
 <h2>Now run it over time</h2>
 <p>An RNN reads a sequence one item at a time and runs that <i>same cell</i> at every step. Drawn once per step, it looks like this. <b>The columns are time steps, not layers.</b> There is still only one hidden layer, with one W<sub>x</sub>, one W<sub>h</sub> and one W<sub>y</sub>, reused at every step. Press <b>Next step</b> and follow the numbers.</p>
-<div class="scroll"><svg id="unrolled" viewBox="0 0 940 372" role="img" aria-label="An RNN unrolled over four time steps. At each step the input enters through W_x, the previous hidden state enters through W_h, and the output leaves through W_y."></svg></div>
+<div class="scroll"><svg id="unrolled" viewBox="0 0 1040 372" role="img" aria-label="An RNN unrolled over four time steps. At each step the input enters through W_x, the previous hidden state enters through W_h, and the output leaves through W_y."></svg></div>
 
 <div class="grid2">
   <div class="card" id="calc" aria-live="polite"></div>
@@ -126,20 +130,59 @@ ol.conf li{margin-bottom:10px}
       <button id="next" class="pri">Next step →</button>
       <button id="reset">Reset</button>
     </div>
-    <label>Input sequence x<sub>1</sub>…x<sub>4</sub> (edit me)</label>
+    <label>Input sequence: 2 features per step (edit me)</label>
     <div class="xs">
-      <input id="x1" type="number" step="0.1" value="1" aria-label="x1">
-      <input id="x2" type="number" step="0.1" value="0" aria-label="x2">
-      <input id="x3" type="number" step="0.1" value="0" aria-label="x3">
-      <input id="x4" type="number" step="0.1" value="0.5" aria-label="x4">
+      <span class="note">t = 1</span><span class="note">t = 2</span><span class="note">t = 3</span><span class="note">t = 4</span>
+      <input id="x11" type="number" step="0.1" value="1" aria-label="t1 x[1]">
+      <input id="x21" type="number" step="0.1" value="0" aria-label="t2 x[1]">
+      <input id="x31" type="number" step="0.1" value="0" aria-label="t3 x[1]">
+      <input id="x41" type="number" step="0.1" value="0.5" aria-label="t4 x[1]">
+      <input id="x12" type="number" step="0.1" value="0.5" aria-label="t1 x[2]">
+      <input id="x22" type="number" step="0.1" value="0" aria-label="t2 x[2]">
+      <input id="x32" type="number" step="0.1" value="0" aria-label="t3 x[2]">
+      <input id="x42" type="number" step="0.1" value="-1" aria-label="t4 x[2]">
     </div>
     <label for="scale">Memory strength: W<sub>h</sub> × <span id="sv">1.0</span></label>
     <input id="scale" type="range" min="0" max="1.5" step="0.1" value="1">
-    <p class="note">Set it to 0: steps 2 and 3 (where x = 0) collapse to zero, because each step now only sees its own input. That is an FFN applied to each step separately.</p>
-    <div class="mats" id="mats"></div>
+    <p class="note">Set it to 0: steps 2 and 3 (where x = [0, 0]) collapse to zero, because each step now only sees its own input. That is an FFN applied to each step separately.</p>
+    <label style="margin-top:12px">Weight values</label>
+    <div class="ctrl">
+      <button id="hand">Hand-picked</button>
+      <button id="rand">Random init</button>
+    </div>
   </div>
 </div>
-<p class="note" style="margin-top:10px">Example sizes: 1 input, 2 hidden neurons, 1 output. Biases are set to 0 to keep the sums short.</p>
+<div class="card" style="margin-top:20px">
+  <h3>The weights used above: <span id="wsrc">hand-picked round numbers</span></h3>
+  <p class="note" style="margin-top:6px">Each <b>row</b> is a neuron <b>receiving</b> the signal, each <b>column</b> a neuron <b>sending</b> it. Row i holds exactly the weights in hidden neuron i's sum on the left.</p>
+  <div class="mats" id="mats"></div>
+</div>
+<p class="note" style="margin-top:10px">Same sizes as the cell diagram: 2 inputs, 3 hidden neurons, 1 output. Biases are set to 0 to keep the sums short.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="duo">
+  <div class="card">
+    <h3>Where do the weight values come from?</h3>
+    <ol class="conf" style="margin-top:10px">
+      <li><b>Before training they are random.</b> PyTorch's <code>nn.RNN</code> draws every weight and bias uniformly from ±1/√hidden_size (±0.58 here). Press <b>Random init</b> to see a typical draw. They have to be random: if every weight started the same, every hidden neuron would compute the same thing, get the same gradient, and stay identical forever.</li>
+      <li><b>Training changes them.</b> Run the sequence forward, compare the outputs with the targets (the loss), then backprop through time gives a gradient for every single entry. W<sub>h</sub> is used at every step, so its gradient is the <i>sum</i> of its contributions from all steps. Then <code>W ← W − lr × gradient</code>, repeated thousands of times.</li>
+      <li><b>After training they encode what to remember.</b> The hand-picked values on this page were <i>not</i> trained. They are round numbers chosen so the sums are easy to follow.</li>
+    </ol>
+    <p class="note">In the repo, <code>rnn_numpy.py</code> shows both: the random init in <code>NumpyRNN.__init__</code> and the gradients in <code>backward()</code>.</p>
+  </div>
+  <div class="card">
+    <h3>Why is W<sub>x</sub> 3×2, not 2×3?</h3>
+    <p style="margin-top:10px">The convention is <b>shape = (to, from)</b>: rows for the neurons receiving the signal, columns for the neurons sending it.</p>
+    <ul class="conf" style="margin-top:0">
+      <li>W<sub>x</sub>: to 3 hidden, from 2 inputs → <b>3×2</b>. (In the earlier 1-input, 2-hidden version: to 2, from 1 → 2×1.)</li>
+      <li>W<sub>h</sub>: to 3 hidden, from 3 previous hidden → 3×3.</li>
+      <li>W<sub>y</sub>: to 1 output, from 3 hidden → 1×3.</li>
+    </ul>
+    <p>Why? So that <code>W · x</code> works with x as a column: (3×2)·(2×1) = (3×1), one sum per hidden neuron. Row i dotted with x is neuron i's sum.</p>
+    <p class="note" style="margin:0">2×3 isn't wrong. It's the same numbers transposed, used when x is written as a row and you compute <code>x · W</code>. PyTorch stores (out, in) and computes <code>x @ W.T</code>; the repo's <code>ffn_numpy.py</code> stores W1 as (in, out) and computes <code>X @ W1</code>. When reading code, check which convention it uses.</p>
+  </div>
+</div>
 </div></section>
 
 <section class="band" style="background:var(--panel)"><div class="wrap">
@@ -236,68 +279,80 @@ document.getElementById('cell').innerHTML=o;
 }
 
 /* --- stepper --- */
-const W={x:[0.8,-0.5],h:[[0.5,-0.3],[0.4,0.6]],y:[1.0,-0.7]};
-const T=4;let cur=2;
+const NI=2,NH=3,T=4,I2=[0,1],I3=[0,1,2];
+const HAND={x:[[0.8,0.2],[-0.5,0.6],[0.3,-0.7]],h:[[0.5,-0.3,0.1],[0.4,0.6,-0.2],[-0.1,0.3,0.5]],y:[1.0,-0.7,0.5]};
+const randInit=()=>{const k=1/Math.sqrt(NH),u=()=>(Math.random()*2-1)*k;return {x:I3.map(()=>I2.map(u)),h:I3.map(()=>I3.map(u)),y:I3.map(u)}};
+let W=HAND,cur=2;
 const $=id=>document.getElementById(id);
-const xs=()=>[1,2,3,4].map(i=>{const v=parseFloat($('x'+i).value);return isFinite(v)?v:0});
+const sub='₀₁₂₃₄';
+const xs=()=>[1,2,3,4].map(t=>[1,2].map(f=>{const v=parseFloat($('x'+t+f).value);return isFinite(v)?v:0}));
 const scale=()=>parseFloat($('scale').value);
+const vec=v=>'['+v.map(fmt).join(', ')+']';
 function sim(){
-  const x=xs(),s=scale(),hs=[[0,0]],pre=[],ys=[];
+  const x=xs(),s=scale(),hs=[[0,0,0]],pre=[],ys=[];
   for(let t=0;t<T;t++){
-    const hp=hs[t],a=[0,1].map(i=>W.x[i]*x[t]+s*W.h[i][0]*hp[0]+s*W.h[i][1]*hp[1]);
+    const hp=hs[t],a=I3.map(i=>I2.reduce((z,j)=>z+W.x[i][j]*x[t][j],0)+I3.reduce((z,j)=>z+s*W.h[i][j]*hp[j],0));
     const h=a.map(Math.tanh);
-    pre.push(a);hs.push(h);ys.push(W.y[0]*h[0]+W.y[1]*h[1]);
+    pre.push(a);hs.push(h);ys.push(I3.reduce((z,i)=>z+W.y[i]*h[i],0));
   }
   return {x,s,hs,pre,ys};
 }
-const tint=v=>{const p=Math.round(Math.min(1,Math.abs(v))*55);return `fill:color-mix(in srgb,var(${v>=0?'--wx':'--wh'}) ${p}%,var(--bg))`};
-function circ(x,y,v,show){return `<circle cx="${x}" cy="${y}" r="22" style="${show?tint(v):'fill:var(--bg)'};stroke:var(--ink)" stroke-width="1.6"/>`+txt(x,y+4,show?fmt(v):'?','middle','val')}
+const tint=v=>{const p=Math.round(Math.min(1,Math.abs(v))*55);return `background:color-mix(in srgb,var(${v>=0?'--wx':'--wh'}) ${p}%,var(--bg))`};
+const ftint=v=>tint(v).replace('background','fill');
+function circ(x,y,v,show,r=20){return `<circle cx="${x}" cy="${y}" r="${r}" style="${show?ftint(v):'fill:var(--bg)'};stroke:var(--ink)" stroke-width="1.6"/>`+txt(x,y+4,show?fmt(v):'?','middle','val')}
 function drawUnrolled(S){
-  const cx=k=>90+k*190;
+  const cx=k=>100+k*210;
   let o=`<defs>${marker('mx','--wx')}${marker('mh','--wh')}${marker('my','--wy')}</defs>`;
-  if(cur>0)o+=`<rect class="hi" x="${cx(cur)-88}" y="16" width="176" height="350" rx="14"/>`;
-  o+=txt(90,64,'output y','middle','','--mute')+txt(90,316,'input x','middle','','--mute');
+  if(cur>0)o+=`<rect class="hi" x="${cx(cur)-96}" y="16" width="192" height="350" rx="14"/>`;
+  o+=txt(100,64,'output y','middle','','--mute')+txt(100,314,'input x','middle','','--mute');
   for(let k=0;k<=T;k++){
     const c=cx(k),st=k===0||k<cur?'past':k===cur?'now':'future',show=k<=cur,w=k===cur?3:2;
     let g=`<g class="${k===0&&cur>0?'past':st} anim">`;
     if(k>0){
-      g+=`<line x1="${cx(k-1)+57}" y1="185" x2="${c-60}" y2="185" style="stroke:var(--wh)" stroke-width="${w}" marker-end="url(#mh)"/>`;
-      g+=`<line x1="${c}" y1="287" x2="${c}" y2="226" style="stroke:var(--wx)" stroke-width="${w}" marker-end="url(#mx)"/>`;
+      g+=`<line x1="${cx(k-1)+74}" y1="185" x2="${c-78}" y2="185" style="stroke:var(--wh)" stroke-width="${w}" marker-end="url(#mh)"/>`;
+      g+=`<line x1="${c}" y1="286" x2="${c}" y2="226" style="stroke:var(--wx)" stroke-width="${w}" marker-end="url(#mx)"/>`;
       g+=`<line x1="${c}" y1="148" x2="${c}" y2="86" style="stroke:var(--wy)" stroke-width="${w}" marker-end="url(#my)"/>`;
-      g+=txt(c-98,175,'W<tspan dy="4" font-size="11">h</tspan>','middle','wl','--wh')+txt(c+9,262,'W<tspan dy="4" font-size="11">x</tspan>','start','wl','--wx')+txt(c+9,122,'W<tspan dy="4" font-size="11">y</tspan>','start','wl','--wy');
-      g+=circ(c,310,S.x[k-1],true)+circ(c,60,S.ys[k-1],show);
-      g+=txt(c,355,'t = '+k,'middle',k===cur?'wl':'');
+      g+=txt(c-105,175,'W<tspan dy="4" font-size="11">h</tspan>','middle','wl','--wh')+txt(c+9,262,'W<tspan dy="4" font-size="11">x</tspan>','start','wl','--wx')+txt(c+9,122,'W<tspan dy="4" font-size="11">y</tspan>','start','wl','--wy');
+      g+=`<rect x="${c-50}" y="288" width="100" height="46" rx="10" style="fill:none;stroke:var(--ink)" stroke-width="1.2"/>`;
+      g+=circ(c-24,311,S.x[k-1][0],true,19)+circ(c+24,311,S.x[k-1][1],true,19)+circ(c,60,S.ys[k-1],show,22);
+      g+=txt(c,357,'t = '+k,'middle',k===cur?'wl':'');
     }else g+=txt(c,245,'empty memory','middle','','--mute');
-    g+=`<rect x="${c-55}" y="150" width="110" height="70" rx="12" style="fill:none;stroke:var(--ink)" stroke-width="1.4"/>`;
-    g+=txt(c-55,142,'h'+'₀₁₂₃₄'[k],'start');
-    g+=circ(c-27,185,S.hs[k][0],show)+circ(c+27,185,S.hs[k][1],show);
+    g+=`<rect x="${c-72}" y="150" width="144" height="70" rx="12" style="fill:none;stroke:var(--ink)" stroke-width="1.4"/>`;
+    g+=txt(c-72,142,'h'+sub[k],'start');
+    g+=I3.map(i=>circ(c+(i-1)*46,185,S.hs[k][i],show)).join('');
     o+=g+'</g>';
   }
   $('unrolled').innerHTML=o;
 }
 const term=(cls,a,b,lab)=>`<span class="term ${cls}"><b>${fmt(a)} × ${fmt(b)}</b><small>${lab}</small></span>`;
+const plus='<span class="op">+</span>';
 function drawCalc(S){
   const el=$('calc');
-  if(cur===0){el.innerHTML='<h3>Before step 1</h3><p style="margin-top:8px">The hidden state starts as h₀ = [0, 0]: an empty memory. Press <b>Next step</b>.</p>';return}
+  if(cur===0){el.innerHTML='<h3>Before step 1</h3><p style="margin-top:8px">The hidden state starts as h₀ = [0, 0, 0]: an empty memory. Press <b>Next step</b>.</p>';return}
   const t=cur,x=S.x[t-1],hp=S.hs[t-1],h=S.hs[t],a=S.pre[t-1],s=S.s;
-  let o=`<h3>Step t = ${t}: input x = ${fmt(x)}, previous memory h${'₀₁₂₃'[t-1]} = [${fmt(hp[0])}, ${fmt(hp[1])}]</h3>`;
-  for(const i of [0,1]){
+  let o=`<h3>Step t = ${t}: input x = ${vec(x)}, previous memory h${sub[t-1]} = ${vec(hp)}</h3>`;
+  for(const i of I3){
     o+=`<div class="eq"><div class="eqh">Hidden neuron ${i+1}</div><div class="terms">tanh(`+
-      term('wx',W.x[i],x,`W_x[${i+1}] · x`)+`<span class="op">+</span>`+
-      term('wh',s*W.h[i][0],hp[0],`W_h[${i+1},1] · prev h[1]`)+`<span class="op">+</span>`+
-      term('wh',s*W.h[i][1],hp[1],`W_h[${i+1},2] · prev h[2]`)+
+      I2.map(j=>term('wx',W.x[i][j],x[j],`W_x[${i+1},${j+1}] · x[${j+1}]`)).join(plus)+plus+
+      I3.map(j=>term('wh',s*W.h[i][j],hp[j],`W_h[${i+1},${j+1}] · prev h[${j+1}]`)).join(plus)+
       `<span class="op">) = tanh(${fmt(a[i])}) =</span><span class="res">${fmt(h[i])}</span></div></div>`;
   }
-  o+=`<div class="eq"><div class="eqh">Output</div><div class="terms">`+term('wy',W.y[0],h[0],'W_y[1] · h[1]')+`<span class="op">+</span>`+term('wy',W.y[1],h[1],'W_y[2] · h[2]')+`<span class="op">=</span><span class="res">${fmt(S.ys[t-1])}</span></div></div>`;
-  o+=`<p class="note" style="margin:6px 0 0">The <span class="wx">green</span> term is the new input. The <span class="wh">pink</span> terms are the memory: the only way step ${t} can know anything about steps before it.</p>`;
+  o+=`<div class="eq"><div class="eqh">Output</div><div class="terms">`+I3.map(i=>term('wy',W.y[i],h[i],`W_y[1,${i+1}] · h[${i+1}]`)).join(plus)+`<span class="op">=</span><span class="res">${fmt(S.ys[t-1])}</span></div></div>`;
+  o+=`<p class="note" style="margin:6px 0 0">The <span class="wx">green</span> terms are the new input (2 inputs, so 2 terms). The <span class="wh">pink</span> terms are the memory (3 previous hidden values, so 3 terms): the only way step ${t} can know anything about steps before it.</p>`;
   el.innerHTML=o;
 }
+function mat(name,cls,M,rows,cols){
+  const head='<tr><th></th>'+cols.map(c=>`<th>${c}</th>`).join('')+'</tr>';
+  const body=M.map((r,i)=>`<tr><th>${rows[i]}</th>`+r.map(v=>`<td style="${tint(v)}">${fmt(v)}</td>`).join('')+'</tr>').join('');
+  return `<div><div class="mname ${cls}">${name}</div><table class="mt">${head}${body}</table></div>`;
+}
 function drawMats(S){
-  const cell=v=>`<div style="${tint(v)}">${fmt(v)}</div>`;
+  const toH=I3.map(i=>`to h[${i+1}]`);
   $('mats').innerHTML=
-    `<div><div class="mname wx">W_x (2×1)</div><div class="mat">${W.x.map(cell).join('')}</div></div>`+
-    `<div><div class="mname wh">W_h (2×2)</div><div class="mat" style="grid-template-columns:repeat(2,auto)">${W.h.flat().map(v=>cell(v*S.s)).join('')}</div></div>`+
-    `<div><div class="mname">W_y (1×2)</div><div class="mat" style="grid-template-columns:repeat(2,auto)">${W.y.map(cell).join('')}</div></div>`;
+    mat('W_x: 3×2 (to 3 hidden, from 2 inputs)','wx',W.x,toH,['from x[1]','x[2]'])+
+    mat('W_h: 3×3 (to 3 hidden, from 3 previous hidden)','wh',W.h.map(r=>r.map(v=>v*S.s)),toH,['from prev h[1]','h[2]','h[3]'])+
+    mat('W_y: 1×3 (to 1 output, from 3 hidden)','',[W.y],['to y'],['from h[1]','h[2]','h[3]']);
+  $('wsrc').textContent=W===HAND?'hand-picked round numbers':'a random draw, uniform in ±0.58 (PyTorch default for hidden_size 3)';
 }
 function render(){
   const S=sim();
@@ -305,11 +360,13 @@ function render(){
   drawUnrolled(S);drawCalc(S);drawMats(S);
   $('prev').disabled=cur===0;$('next').disabled=cur===T;
 }
+$('hand').addEventListener('click',()=>{W=HAND;render()});
+$('rand').addEventListener('click',()=>{W=randInit();render()});
 $('next').addEventListener('click',()=>{if(cur<T){cur++;render()}});
 $('prev').addEventListener('click',()=>{if(cur>0){cur--;render()}});
 $('reset').addEventListener('click',()=>{cur=0;render()});
 $('scale').addEventListener('input',render);
-for(const i of [1,2,3,4])$('x'+i).addEventListener('input',render);
+for(const t of [1,2,3,4])for(const f of [1,2])$('x'+t+f).addEventListener('input',render);
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight'&&cur<T){cur++;render()}if(e.key==='ArrowLeft'&&cur>0){cur--;render()}});
 render();
 
