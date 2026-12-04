@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RNN Weights Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, calm and precise, like a good textbook figure
+   IDEA a pharmacy-label style box cut into blocks: the FFN you know, then the RNN as "same + one thing"
+   PICTURE FFN and RNN-cell neuron diagrams side by side; then an unrolled RNN you step through with live numbers
+   COLOUR white ground, ink, emerald for W_x (input weights), deep pink for W_h (the new memory weights), ink for W_y
+   TYPE Schibsted Grotesk 800 titles + Schibsted Grotesk text, JetBrains Mono for numbers
+   LAYOUT emerald title band; two diagrams in a row (stacked on phone); stepper full width with formula + controls beneath */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111412,#e6f2ec);--mute:light-dark(#545c58,#9db3a8);
+--rule:light-dark(#dfe4e1,#1d3329);--panel:light-dark(#f6f8f7,#0a2018);
+--wx:light-dark(#00875a,#2fd197);--wh:light-dark(#c2185b,#ff7aa8);--wy:light-dark(#111412,#e6f2ec);
+--band:light-dark(#00a86b,#0b3a27);--bandink:light-dark(#04140d,#e6f2ec);--pink:light-dark(#ffd6e0,#3a1424)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:12px}
+h3{font-size:19px;letter-spacing:-.01em}
+p{margin:0 0 12px;max-width:68ch}
+.top{background:var(--band);color:var(--bandink)}
+.top p{font-size:18px;margin-top:14px;max-width:62ch}
+.wx{color:var(--wx)}.wh{color:var(--wh)}.wy{color:var(--wy)}
+b.wx,b.wh,b.wy,.tag{font-weight:700}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.card{border:1px solid var(--rule);border-radius:14px;padding:18px;background:var(--bg)}
+.card.new{background:var(--pink);border-color:transparent}
+.card svg{display:block;width:100%;height:auto;max-height:380px;margin:6px 0 8px}
+.card p{font-size:15.5px;margin:0}
+svg text{font:13px "Schibsted Grotesk",sans-serif;fill:var(--ink)}
+svg .val{font:600 12px "JetBrains Mono",monospace}
+svg .wl{font-weight:800;font-size:15px}
+.scroll{overflow-x:auto}
+#unrolled{display:block;width:100%;min-width:720px;height:auto}
+.past{opacity:.5}.future{opacity:.16}
+.hi{fill:var(--panel);stroke:var(--rule)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;margin-top:18px}
+.eq{border-top:1px solid var(--rule);padding:12px 0}
+.eq:first-of-type{border-top:0}
+.eqh{font-weight:700;margin-bottom:6px}
+.terms{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 8px;font:14px "JetBrains Mono",monospace}
+.term{display:inline-flex;flex-direction:column;padding:5px 9px;border-radius:8px;border:1.5px solid currentColor;white-space:nowrap}
+.term small{font:12.5px "Schibsted Grotesk",sans-serif;opacity:.9}
+.op{padding-top:6px}
+.res{font-weight:700;padding:5px 9px;border-radius:8px;background:var(--ink);color:var(--bg);white-space:nowrap}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:600 16px "Schibsted Grotesk",sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button:hover{opacity:.85}
+button:focus-visible,input:focus-visible{outline:3px solid var(--wx);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+label{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+.xs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.xs input{width:100%;font:16px "JetBrains Mono",monospace;padding:8px;border-radius:8px;border:1.5px solid var(--rule);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=range]{width:100%;accent-color:var(--wh);min-height:44px}
+.mats{display:flex;flex-wrap:wrap;gap:14px;font:13.5px "JetBrains Mono",monospace;margin-top:6px}
+.mat{display:grid;gap:3px}
+.mat div{padding:4px 7px;border-radius:6px;text-align:right;white-space:nowrap}
+.mname{font:700 14px "Schibsted Grotesk",sans-serif;margin-bottom:4px}
+.note{font-size:14px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td code,p code{font:13.5px "JetBrains Mono",monospace;white-space:nowrap}
+.block{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:18px 0;font:13px "JetBrains Mono",monospace}
+.m{display:grid;gap:3px}
+.m span{width:30px;height:30px;border-radius:5px;display:grid;place-items:center}
+.m .g{background:color-mix(in srgb,var(--wx) 30%,var(--bg))}
+.m .p{background:color-mix(in srgb,var(--wh) 30%,var(--bg))}
+.m .n{background:var(--panel);border:1px solid var(--rule)}
+.big{font:700 22px "Schibsted Grotesk",sans-serif}
+.cap{font-size:13.5px;color:var(--mute);text-align:center;margin-top:4px}
+ol.conf{padding-left:22px;max-width:75ch}
+ol.conf li{margin-bottom:10px}
+.links a{color:var(--ink);font-weight:600}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.duo{grid-template-columns:minmax(0,1fr)}table{font-size:13.5px}th,td{padding:8px 4px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{border:0;padding:3px 0;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.anim{transition:opacity .25s}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>An RNN is the feed-forward network you already know, plus one extra set of weights</h1>
+<p>Same input layer, same hidden layer, same output layer. The only new thing is <b>W<sub>h</sub></b>: connections from the hidden layer's values at the previous time step into the hidden layer now. That loop is the memory.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<div class="duo">
+  <figure class="card" style="margin:0">
+    <h3>Feed-forward network</h3>
+    <svg id="ffn" viewBox="0 0 330 330" role="img" aria-label="FFN: two inputs connect to three hidden neurons through W1, which connect to one output through W2."></svg>
+    <p>Data flows upward once. <b class="wx">W<sub>1</sub></b> connects input → hidden (3×2 = 6 weights). <b class="wy">W<sub>2</sub></b> connects hidden → output (1×3 = 3 weights).</p>
+  </figure>
+  <figure class="card new" style="margin:0">
+    <h3>RNN cell: the same network, plus W<sub>h</sub></h3>
+    <svg id="cell" viewBox="0 0 450 330" role="img" aria-label="RNN cell: the hidden layer receives the inputs through W_x and its own previous values through W_h, then feeds the output through W_y. The new hidden values are copied back for the next step."></svg>
+    <p><b class="wx">W<sub>x</sub></b> is the FFN's W<sub>1</sub>, and <b class="wy">W<sub>y</sub></b> is its W<sub>2</sub>. The new <b class="wh">W<sub>h</sub></b> connects each of the 3 previous hidden values to each of the 3 hidden neurons (3×3 = 9 weights).</p>
+  </figure>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Now run it over time</h2>
+<p>An RNN reads a sequence one item at a time and runs that <i>same cell</i> at every step. Drawn once per step, it looks like this. <b>The columns are time steps, not layers.</b> There is still only one hidden layer, with one W<sub>x</sub>, one W<sub>h</sub> and one W<sub>y</sub>, reused at every step. Press <b>Next step</b> and follow the numbers.</p>
+<div class="scroll"><svg id="unrolled" viewBox="0 0 940 372" role="img" aria-label="An RNN unrolled over four time steps. At each step the input enters through W_x, the previous hidden state enters through W_h, and the output leaves through W_y."></svg></div>
+
+<div class="grid2">
+  <div class="card" id="calc" aria-live="polite"></div>
+  <div class="card">
+    <div class="ctrl">
+      <button id="prev">← Prev</button>
+      <button id="next" class="pri">Next step →</button>
+      <button id="reset">Reset</button>
+    </div>
+    <label>Input sequence x<sub>1</sub>…x<sub>4</sub> (edit me)</label>
+    <div class="xs">
+      <input id="x1" type="number" step="0.1" value="1" aria-label="x1">
+      <input id="x2" type="number" step="0.1" value="0" aria-label="x2">
+      <input id="x3" type="number" step="0.1" value="0" aria-label="x3">
+      <input id="x4" type="number" step="0.1" value="0.5" aria-label="x4">
+    </div>
+    <label for="scale">Memory strength: W<sub>h</sub> × <span id="sv">1.0</span></label>
+    <input id="scale" type="range" min="0" max="1.5" step="0.1" value="1">
+    <p class="note">Set it to 0: steps 2 and 3 (where x = 0) collapse to zero, because each step now only sees its own input. That is an FFN applied to each step separately.</p>
+    <div class="mats" id="mats"></div>
+  </div>
+</div>
+<p class="note" style="margin-top:10px">Example sizes: 1 input, 2 hidden neurons, 1 output. Biases are set to 0 to keep the sums short.</p>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>What each weight means</h2>
+<p>This uses the cell above (2 inputs, 3 hidden, 1 output). The shapes match PyTorch's <code>nn.RNN</code>: rows are the neuron receiving the signal, columns are the neuron sending it.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Weight</th><th>Shape</th><th>Connects</th><th>One entry means</th><th>In an FFN</th></tr></thead>
+<tbody>
+<tr><td data-l="Weight"><b class="wx">W<sub>x</sub></b></td><td data-l="Shape">hidden × input, 3×2 = 6</td><td data-l="Connects">input → hidden, at the same step</td><td data-l="One entry means"><code>W_x[i,j]</code>: how strongly input feature j pushes hidden neuron i</td><td data-l="In an FFN">W<sub>1</sub>, identical role</td></tr>
+<tr><td data-l="Weight"><b class="wh">W<sub>h</sub></b></td><td data-l="Shape">hidden × hidden, 3×3 = 9</td><td data-l="Connects">hidden at step t−1 → hidden at step t</td><td data-l="One entry means"><code>W_h[i,j]</code>: how much neuron j's <i>previous</i> value feeds neuron i <i>now</i>. Diagonal entries are a neuron keeping its own memory; the others mix memories.</td><td data-l="In an FFN"><b>Nothing.</b> This is the only new weight.</td></tr>
+<tr><td data-l="Weight">b<sub>h</sub></td><td data-l="Shape">hidden, 3</td><td data-l="Connects">added to each hidden neuron</td><td data-l="One entry means">baseline activation of hidden neuron i</td><td data-l="In an FFN">b<sub>1</sub></td></tr>
+<tr><td data-l="Weight"><b class="wy">W<sub>y</sub></b></td><td data-l="Shape">output × hidden, 1×3 = 3</td><td data-l="Connects">hidden → output, at the same step</td><td data-l="One entry means"><code>W_y[k,i]</code>: how hidden neuron i contributes to output k</td><td data-l="In an FFN">W<sub>2</sub>, identical role</td></tr>
+<tr><td data-l="Weight">b<sub>y</sub></td><td data-l="Shape">output, 1</td><td data-l="Connects">added to each output</td><td data-l="One entry means">baseline of output k</td><td data-l="In an FFN">b<sub>2</sub></td></tr>
+</tbody></table></div>
+<p style="margin-top:14px">Total: 22 parameters, whether the sequence has 4 steps or 4,000. An FFN with these layer sizes has 13. The 9 extra are W<sub>h</sub>.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>The trick: one RNN step is one ordinary FFN layer</h2>
+<p>The hidden neuron adds up two groups of inputs: the current <b class="wx">x</b> through W<sub>x</sub>, and the previous <b class="wh">h</b> through W<sub>h</sub>. Stack the two inputs into one vector and the two matrices side by side, and it is exactly a normal dense layer:</p>
+<div class="block" role="img" aria-label="The 3 by 5 matrix made of W_x and W_h side by side, times the stacked vector of x and previous h, gives 3 values that go through tanh to give the new h.">
+  <div><div class="m" id="bm" style="grid-template-columns:repeat(5,30px)"></div><div class="cap"><span class="wx">W<sub>x</sub></span> | <span class="wh">W<sub>h</sub></span> (3×5)</div></div>
+  <span class="big">×</span>
+  <div><div class="m" id="bv"></div><div class="cap">[x<sub>t</sub> ; h<sub>t−1</sub>]</div></div>
+  <span class="big">=</span>
+  <div><div class="m" id="bo"></div><div class="cap">sum (3)</div></div>
+  <span class="big">→ tanh →</span>
+  <div><div class="m" id="bh"></div><div class="cap">h<sub>t</sub></div></div>
+</div>
+<p><code>tanh(W_x·x + W_h·h + b)</code> is the same as <code>tanh(Linear(concat(x, h)))</code>. So an RNN cell is a one-layer FFN whose input is "the new data <i>plus</i> my own last output". Everything you know about FFN layers still applies. The only RNN-specific idea is <b>feeding the output back in, with the same weights, at every step</b>.</p>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>FFN vs RNN at a glance</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th></th><th>Feed-forward network</th><th>RNN</th></tr></thead>
+<tbody>
+<tr><td data-l="">Input</td><td data-l="FFN">one fixed-size vector</td><td data-l="RNN">a sequence, one item per step, any length</td></tr>
+<tr><td data-l="">Columns in the drawing</td><td data-l="FFN">layers, each with <i>its own</i> weights</td><td data-l="RNN">time steps, all with the <i>same</i> weights</td></tr>
+<tr><td data-l="">Connections</td><td data-l="FFN">input → hidden → output</td><td data-l="RNN">the same, plus hidden(t−1) → hidden(t)</td></tr>
+<tr><td data-l="">Memory</td><td data-l="FFN">none: same input, same output</td><td data-l="RNN">the hidden state h, carried forward</td></tr>
+<tr><td data-l="">Weights</td><td data-l="FFN">W<sub>1</sub>, W<sub>2</sub>, … one set per layer</td><td data-l="RNN">W<sub>x</sub>, W<sub>h</sub>, W<sub>y</sub>, one set for all steps</td></tr>
+<tr><td data-l="">Training</td><td data-l="FFN">backprop through the layers</td><td data-l="RNN">backprop through the unrolled steps (BPTT); each weight's gradients from all steps are summed</td></tr>
+<tr><td data-l="">Going deeper</td><td data-l="FFN">add hidden layers</td><td data-l="RNN">stack RNNs (<code>num_layers=2</code>): a second RNN reads the first one's sequence of h</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Four things that confuse almost everyone</h2>
+<ol class="conf">
+<li><b>The unrolled columns are not layers.</b> The hidden layer is drawn again for each time step, but it is the same layer with the same weights. A sequence of 100 steps does not mean 100 layers of parameters.</li>
+<li><b><code>hidden_size</code> is the width of the hidden layer</b>, the number of neurons (2 in the stepper, 3 in the cell). It has nothing to do with the sequence length.</li>
+<li><b>h is both an output and an input.</b> At step t it is the hidden layer's output, and at step t+1 it becomes part of the input. That double role is the recurrence.</li>
+<li><b>The output y<sub>t</sub> at every step is optional.</b> To classify a whole sequence you ignore the per-step outputs and put W<sub>y</sub> on the last h only. That's the many-to-one setup in <code>rnn_pytorch.py</code>. PyTorch's <code>nn.RNN</code> doesn't include W<sub>y</sub> at all: you add it yourself as an <code>nn.Linear</code>.</li>
+</ol>
+<p class="links" style="margin-top:20px">See the same thing in code in your repo: <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/03_rnn/rnn_step_by_step.py">rnn_step_by_step.py</a> (Demo 1 is the memory slider), <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/03_rnn/rnn_numpy.py">rnn_numpy.py</a> (every weight by hand), <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/03_rnn/rnn_pytorch.py">rnn_pytorch.py</a> (<code>nn.RNN</code> = this loop).</p>
+</div></section>
+
+<script>
+{
+const fmt=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
+const seg=(x1,y1,x2,y2,r1,r2)=>{const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);return [x1+dx/L*r1,y1+dy/L*r1,x2-dx/L*r2,y2-dy/L*r2]};
+const ln=(a,col,w,extra='')=>`<line x1="${a[0]}" y1="${a[1]}" x2="${a[2]}" y2="${a[3]}" style="stroke:var(${col})" stroke-width="${w}" ${extra}/>`;
+const node=(x,y,r,dash)=>`<circle cx="${x}" cy="${y}" r="${r}" style="fill:var(--bg);stroke:var(--ink)" stroke-width="1.8" ${dash?'stroke-dasharray="4 3"':''}/>`;
+const txt=(x,y,s,anchor='middle',cls='',col='')=>`<text x="${x}" y="${y}" text-anchor="${anchor}" class="${cls}" ${col?`style="fill:var(${col})"`:''}>${s}</text>`;
+const marker=(id,col)=>`<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(${col})"/></marker>`;
+
+/* --- static FFN --- */
+{
+const R=18,inp=[[130,270],[200,270]],hid=[[95,165],[165,165],[235,165]],out=[[165,60]];
+let o='';
+for(const a of inp)for(const b of hid)o+=ln(seg(...a,...b,R,R),'--wx',1.6);
+for(const a of hid)for(const b of out)o+=ln(seg(...a,...b,R,R),'--wy',1.6);
+for(const p of [...inp,...hid,...out])o+=node(p[0],p[1],R);
+o+=txt(165,308,'input x')+txt(70,170,'hidden h','end')+txt(140,65,'output y','end');
+o+=txt(232,226,'W<tspan dy="4" font-size="11">1</tspan>','start','wl','--wx')+txt(212,118,'W<tspan dy="4" font-size="11">2</tspan>','start','wl','--wy');
+document.getElementById('ffn').innerHTML=o;
+}
+
+/* --- static RNN cell --- */
+{
+const R=18,inp=[[60,270],[120,270]],gh=[[220,270],[280,270],[340,270]],hid=[[140,165],[210,165],[280,165]],out=[[210,60]];
+let o=`<defs>${marker('ah','--wh')}</defs>`;
+for(const a of inp)for(const b of hid)o+=ln(seg(...a,...b,R,R),'--wx',1.6);
+for(const a of gh)for(const b of hid)o+=ln(seg(...a,...b,R,R),'--wh',1.6);
+for(const a of hid)for(const b of out)o+=ln(seg(...a,...b,R,R),'--wy',1.6);
+o+=`<path d="M298,160 C425,150 425,292 360,274" fill="none" style="stroke:var(--wh)" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ah)"/>`;
+for(const p of [...inp,...hid,...out])o+=node(p[0],p[1],R);
+for(const p of gh)o+=node(p[0],p[1],R,true);
+o+=txt(90,308,'input x(t)')+txt(280,308,'previous hidden h(t−1)')+txt(116,170,'hidden h(t)','end')+txt(186,65,'output y(t)','end');
+o+=txt(86,226,'W<tspan dy="4" font-size="11">x</tspan>','end','wl','--wx')+txt(324,226,'W<tspan dy="4" font-size="11">h</tspan>','start','wl','--wh')+txt(258,116,'W<tspan dy="4" font-size="11">y</tspan>','start','wl','--wy');
+o+=txt(320,140,'copied → next step','start','','--wh');
+document.getElementById('cell').innerHTML=o;
+}
+
+/* --- stepper --- */
+const W={x:[0.8,-0.5],h:[[0.5,-0.3],[0.4,0.6]],y:[1.0,-0.7]};
+const T=4;let cur=2;
+const $=id=>document.getElementById(id);
+const xs=()=>[1,2,3,4].map(i=>{const v=parseFloat($('x'+i).value);return isFinite(v)?v:0});
+const scale=()=>parseFloat($('scale').value);
+function sim(){
+  const x=xs(),s=scale(),hs=[[0,0]],pre=[],ys=[];
+  for(let t=0;t<T;t++){
+    const hp=hs[t],a=[0,1].map(i=>W.x[i]*x[t]+s*W.h[i][0]*hp[0]+s*W.h[i][1]*hp[1]);
+    const h=a.map(Math.tanh);
+    pre.push(a);hs.push(h);ys.push(W.y[0]*h[0]+W.y[1]*h[1]);
+  }
+  return {x,s,hs,pre,ys};
+}
+const tint=v=>{const p=Math.round(Math.min(1,Math.abs(v))*55);return `fill:color-mix(in srgb,var(${v>=0?'--wx':'--wh'}) ${p}%,var(--bg))`};
+function circ(x,y,v,show){return `<circle cx="${x}" cy="${y}" r="22" style="${show?tint(v):'fill:var(--bg)'};stroke:var(--ink)" stroke-width="1.6"/>`+txt(x,y+4,show?fmt(v):'?','middle','val')}
+function drawUnrolled(S){
+  const cx=k=>90+k*190;
+  let o=`<defs>${marker('mx','--wx')}${marker('mh','--wh')}${marker('my','--wy')}</defs>`;
+  if(cur>0)o+=`<rect class="hi" x="${cx(cur)-88}" y="16" width="176" height="350" rx="14"/>`;
+  o+=txt(90,64,'output y','middle','','--mute')+txt(90,316,'input x','middle','','--mute');
+  for(let k=0;k<=T;k++){
+    const c=cx(k),st=k===0||k<cur?'past':k===cur?'now':'future',show=k<=cur,w=k===cur?3:2;
+    let g=`<g class="${k===0&&cur>0?'past':st} anim">`;
+    if(k>0){
+      g+=`<line x1="${cx(k-1)+57}" y1="185" x2="${c-60}" y2="185" style="stroke:var(--wh)" stroke-width="${w}" marker-end="url(#mh)"/>`;
+      g+=`<line x1="${c}" y1="287" x2="${c}" y2="226" style="stroke:var(--wx)" stroke-width="${w}" marker-end="url(#mx)"/>`;
+      g+=`<line x1="${c}" y1="148" x2="${c}" y2="86" style="stroke:var(--wy)" stroke-width="${w}" marker-end="url(#my)"/>`;
+      g+=txt(c-98,175,'W<tspan dy="4" font-size="11">h</tspan>','middle','wl','--wh')+txt(c+9,262,'W<tspan dy="4" font-size="11">x</tspan>','start','wl','--wx')+txt(c+9,122,'W<tspan dy="4" font-size="11">y</tspan>','start','wl','--wy');
+      g+=circ(c,310,S.x[k-1],true)+circ(c,60,S.ys[k-1],show);
+      g+=txt(c,355,'t = '+k,'middle',k===cur?'wl':'');
+    }else g+=txt(c,245,'empty memory','middle','','--mute');
+    g+=`<rect x="${c-55}" y="150" width="110" height="70" rx="12" style="fill:none;stroke:var(--ink)" stroke-width="1.4"/>`;
+    g+=txt(c-55,142,'h'+'₀₁₂₃₄'[k],'start');
+    g+=circ(c-27,185,S.hs[k][0],show)+circ(c+27,185,S.hs[k][1],show);
+    o+=g+'</g>';
+  }
+  $('unrolled').innerHTML=o;
+}
+const term=(cls,a,b,lab)=>`<span class="term ${cls}"><b>${fmt(a)} × ${fmt(b)}</b><small>${lab}</small></span>`;
+function drawCalc(S){
+  const el=$('calc');
+  if(cur===0){el.innerHTML='<h3>Before step 1</h3><p style="margin-top:8px">The hidden state starts as h₀ = [0, 0]: an empty memory. Press <b>Next step</b>.</p>';return}
+  const t=cur,x=S.x[t-1],hp=S.hs[t-1],h=S.hs[t],a=S.pre[t-1],s=S.s;
+  let o=`<h3>Step t = ${t}: input x = ${fmt(x)}, previous memory h${'₀₁₂₃'[t-1]} = [${fmt(hp[0])}, ${fmt(hp[1])}]</h3>`;
+  for(const i of [0,1]){
+    o+=`<div class="eq"><div class="eqh">Hidden neuron ${i+1}</div><div class="terms">tanh(`+
+      term('wx',W.x[i],x,`W_x[${i+1}] · x`)+`<span class="op">+</span>`+
+      term('wh',s*W.h[i][0],hp[0],`W_h[${i+1},1] · prev h[1]`)+`<span class="op">+</span>`+
+      term('wh',s*W.h[i][1],hp[1],`W_h[${i+1},2] · prev h[2]`)+
+      `<span class="op">) = tanh(${fmt(a[i])}) =</span><span class="res">${fmt(h[i])}</span></div></div>`;
+  }
+  o+=`<div class="eq"><div class="eqh">Output</div><div class="terms">`+term('wy',W.y[0],h[0],'W_y[1] · h[1]')+`<span class="op">+</span>`+term('wy',W.y[1],h[1],'W_y[2] · h[2]')+`<span class="op">=</span><span class="res">${fmt(S.ys[t-1])}</span></div></div>`;
+  o+=`<p class="note" style="margin:6px 0 0">The <span class="wx">green</span> term is the new input. The <span class="wh">pink</span> terms are the memory: the only way step ${t} can know anything about steps before it.</p>`;
+  el.innerHTML=o;
+}
+function drawMats(S){
+  const cell=v=>`<div style="${tint(v)}">${fmt(v)}</div>`;
+  $('mats').innerHTML=
+    `<div><div class="mname wx">W_x (2×1)</div><div class="mat">${W.x.map(cell).join('')}</div></div>`+
+    `<div><div class="mname wh">W_h (2×2)</div><div class="mat" style="grid-template-columns:repeat(2,auto)">${W.h.flat().map(v=>cell(v*S.s)).join('')}</div></div>`+
+    `<div><div class="mname">W_y (1×2)</div><div class="mat" style="grid-template-columns:repeat(2,auto)">${W.y.map(cell).join('')}</div></div>`;
+}
+function render(){
+  const S=sim();
+  $('sv').textContent=S.s.toFixed(1);
+  drawUnrolled(S);drawCalc(S);drawMats(S);
+  $('prev').disabled=cur===0;$('next').disabled=cur===T;
+}
+$('next').addEventListener('click',()=>{if(cur<T){cur++;render()}});
+$('prev').addEventListener('click',()=>{if(cur>0){cur--;render()}});
+$('reset').addEventListener('click',()=>{cur=0;render()});
+$('scale').addEventListener('input',render);
+for(const i of [1,2,3,4])$('x'+i).addEventListener('input',render);
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight'&&cur<T){cur++;render()}if(e.key==='ArrowLeft'&&cur>0){cur--;render()}});
+render();
+
+/* --- block matrix --- */
+const sq=(c,s)=>`<span class="${c}">${s}</span>`;
+let bm='';for(let r=0;r<3;r++){for(let c=0;c<5;c++)bm+=sq(c<2?'g':'p','')}
+$('bm').innerHTML=bm;
+$('bv').innerHTML=['x₁','x₂'].map(s=>sq('g',s)).join('')+['h₁','h₂','h₃'].map(s=>sq('p',s)).join('');
+$('bo').innerHTML=[1,2,3].map(()=>sq('n','')).join('');
+$('bh').innerHTML=['h₁','h₂','h₃'].map(s=>sq('n',s)).join('');
+}
+</script>
+</body>
+</html>

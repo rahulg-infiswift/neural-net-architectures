@@ -101,6 +101,15 @@ Because `c` is updated additively, `∂c_t/∂c_{t-1} = f`. When the forget gate
 
 For most sequence tasks, **Transformers** have replaced RNNs. A Transformer looks at all time steps at once through attention, so there's no long multiplication chain and training parallelises across the sequence. RNNs and LSTMs are still useful on small devices and for streaming (one step at a time, constant memory), and they're the clearest way to understand sequence modelling before moving on to attention.
 
+## Visual explainer: what each weight means
+
+[`rnn_weights_explained.html`](rnn_weights_explained.html) is an interactive page. Download it or clone the repo, then open it in a browser (`open 03_rnn/rnn_weights_explained.html` on macOS); GitHub only shows the source. It covers:
+
+* the FFN and the RNN cell side by side at neuron level: **W_x = the FFN's W₁, W_y = its W₂, and W_h is the only new weight**
+* an unrolled RNN you step through, showing the real sum each hidden neuron computes at every step
+* a memory-strength slider: set W_h to 0 and the RNN becomes an FFN applied to each step separately
+* why one RNN step is one ordinary dense layer on `[x_t ; h_{t-1}]`
+
 ## Run order
 
 | # | File | What you will see |
