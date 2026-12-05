@@ -28,3 +28,12 @@ MLP: train acc 100%   test acc ~45%
 ```
 
 Both fit the training set perfectly. Only the CNN learned "a horizontal bar is a horizontal bar wherever it is", because that assumption is built into its architecture. This kind of built-in assumption is called an **inductive bias**. Choosing an architecture mostly means choosing the right inductive bias for your data: none (FFN), space (CNN) or time (RNN).
+
+## Visual explainer
+
+[`cnn_explained.html`](cnn_explained.html) is an interactive page. Download it or clone the repo, then open it in a browser (`open 02_cnn/cnn_explained.html` on macOS); GitHub only shows the source. It covers:
+
+* the 3×3 filter stepping over the 6×6 image from `conv_by_hand.py`, with the 9 products and their sum at each position (draw your own image, or type in your own filter)
+* the same convolution drawn as a 16×36 dense weight matrix: mostly zeros, with the same 9 weights repeated in every row (576 vs 9 weights)
+* a bar you move around an 8×8 image: the feature map moves with it, and the global max stays the same
+* layer-by-layer shapes and weight counts for `cnn_pytorch.py` (1,299 for the CNN vs 16,643 for the MLP)

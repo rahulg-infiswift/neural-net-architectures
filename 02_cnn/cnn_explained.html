@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNN Filters Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, calm and precise, like a good textbook figure (same series as the RNN and training pages)
+   IDEA a stencil slid across a sheet of squared paper: one small 3×3 card, laid on every spot in turn
+   PICTURE the 6×6 image with the filter's window on it, the filter, and the output map filling in; then the same thing as a dense weight matrix
+   COLOUR white ground, ink; pixels in grey; emerald marks "where the filter is now"; blue/orange only for the sign of numbers
+   TYPE Schibsted Grotesk 800 titles + Schibsted Grotesk text, JetBrains Mono for numbers
+   LAYOUT emerald title band; three grids in a row with calc + controls beneath; matrix view; moving-shape demo; network table */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111412,#e6f2ec);--mute:light-dark(#545c58,#9db3a8);
+--rule:light-dark(#dfe4e1,#1d3329);--panel:light-dark(#f6f8f7,#0a2018);
+--acc:light-dark(#00875a,#2fd197);--accbg:light-dark(#d5f3e6,#0d3a29);
+--pos:light-dark(#2f6fd6,#6fa3ff);--neg:light-dark(#e07b00,#ffa64d);
+--px:light-dark(#111412,#e6f2ec);
+--band:light-dark(#00a86b,#0b3a27);--bandink:light-dark(#04140d,#e6f2ec)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:12px}
+h3{font-size:19px;letter-spacing:-.01em;margin-bottom:8px}
+p{margin:0 0 12px;max-width:70ch}
+.top{background:var(--band);color:var(--bandink)}
+.top p{font-size:18px;margin-top:14px;max-width:64ch}
+.card{border:1px solid var(--rule);border-radius:14px;padding:18px;background:var(--bg)}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;margin-top:18px}
+.note{font-size:14px;color:var(--mute)}
+code{font:13.5px "JetBrains Mono",monospace}
+.acc{color:var(--acc);font-weight:700}
+/* the three grids */
+.trio{display:grid;grid-template-columns:minmax(0,1.5fr) auto minmax(0,1fr) auto minmax(0,1.1fr);gap:14px;align-items:center;margin-top:16px}
+.op{font:700 28px "Schibsted Grotesk",sans-serif;color:var(--mute);text-align:center}
+.gl{font-size:14px;color:var(--mute);margin-bottom:6px}
+.gl b{color:var(--ink)}
+.g{display:grid;gap:3px}
+.g>*{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;font:600 clamp(11px,1.4vw,15px) "JetBrains Mono",monospace;border:2px solid transparent;padding:0;min-height:0}
+.g .p{cursor:pointer;background:var(--bg);color:var(--ink)}
+.g .p.on{color:var(--bg)}
+.g .p.win{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.g .o{background:var(--panel);color:var(--mute)}
+.g .o.cur{border-color:var(--acc)}
+#simg .o{border:1px solid var(--rule)}
+.g input{width:100%;height:100%;text-align:center;border:1.5px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);font:600 15px "JetBrains Mono",monospace;padding:0}
+/* calc */
+.calc{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.calc .g{width:min(150px,100%)}
+.calc .g>*{font-size:12.5px}
+.sum{font:700 26px "JetBrains Mono",monospace;white-space:nowrap}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:600 16px "Schibsted Grotesk",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button:hover{opacity:.85}
+button:focus-visible,input:focus-visible,.g .p:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.lab{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+/* matrix view */
+.mx{display:grid;grid-template-columns:repeat(36,minmax(9px,1fr));gap:1px;min-width:520px}
+.mx i{aspect-ratio:1;border-radius:2px;background:var(--panel)}
+.mx i.r{outline:1.5px solid var(--acc)}
+.mxw{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:start}
+.vl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;color:var(--mute);text-align:center}
+.big{font:700 clamp(26px,3.4vw,38px) "JetBrains Mono",monospace;letter-spacing:-.02em;line-height:1}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.kpi{border-top:2px solid var(--ink);padding-top:6px}
+.kpi span{font-size:14px;color:var(--mute)}
+/* shift demo */
+.shift{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
+.pad{display:grid;grid-template-columns:repeat(3,48px);gap:6px;justify-content:start}
+.pad button{padding:0}
+table.t{border-collapse:collapse;width:100%;font-size:15px}
+table.t th,table.t td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+table.t th{font-weight:700;border-bottom:2px solid var(--ink)}
+table.t td.n{text-align:right;font-family:"JetBrains Mono",monospace;font-size:14px;white-space:nowrap}
+table.t tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+ol.conf{padding-left:22px;max-width:76ch}
+ol.conf li{margin-bottom:10px}
+.links a{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+@media(max-width:980px){.trio{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.trio .op2{display:none}.trio .out{grid-column:1/-1;max-width:260px}}
+@media(max-width:860px){.grid2,.shift{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.duo{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}.trio .op{display:none}.trio>div{max-width:300px}#flt{max-width:200px}.calc .g{width:110px}
+table.t{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}table.t.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}table.t.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;overflow-wrap:anywhere;color:var(--mute);font-size:13px;font-family:"Schibsted Grotesk",sans-serif}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>A CNN slides one small filter over the whole image</h1>
+<p>A filter is 9 weights in a 3×3 grid. Lay it on a patch of the image, multiply the 9 pairs and add them up: that is one output number. Move it one pixel and do it again, with <b>the same 9 weights</b>. Training only has to find those 9 numbers, and the feature they detect works anywhere in the image.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>Slide the filter</h2>
+<p>This is the 6×6 image and vertical-edge filter from <code>conv_by_hand.py</code>. Press <b>Next position</b>. Click pixels to draw your own image, or type into the filter.</p>
+
+<div class="trio">
+  <div><div class="gl"><b>Image</b> 6×6 (click to toggle 0 / 9)</div><div class="g" id="img" style="grid-template-columns:repeat(6,minmax(0,1fr))"></div></div>
+  <div class="op">∗</div>
+  <div><div class="gl"><b>Filter</b> 3×3 = 9 weights</div><div class="g" id="flt" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div></div>
+  <div class="op op2">=</div>
+  <div class="out"><div class="gl"><b>Output</b> 4×4 feature map</div><div class="g" id="out" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div></div>
+</div>
+
+<div class="grid2">
+  <div class="card" id="calc" aria-live="polite"></div>
+  <div class="card">
+    <div class="ctrl">
+      <button id="prev">← Prev</button>
+      <button id="next" class="pri">Next position →</button>
+      <button id="all">Fill all</button>
+      <button id="reset">Reset</button>
+    </div>
+    <span class="lab">Image</span>
+    <div class="ctrl" id="isel"></div>
+    <span class="lab">Filter</span>
+    <div class="ctrl" id="fsel"></div>
+    <p class="note" style="margin:0">Why 4×4? A 3×3 window fits in 6 − 3 + 1 = 4 places across and 4 down. <code>cnn_pytorch.py</code> pads the image with a border of zeros (<code>padding=1</code>), so there the output keeps the input's size.</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>The same layer, drawn as an FFN weight matrix</h2>
+<p>A dense layer from 36 pixels to 16 outputs would have a 16×36 weight matrix: 576 free weights. The convolution above <i>is</i> such a layer, with two rules added: each output only looks at its own 3×3 patch (every other weight is 0), and every row reuses <b>the same 9 values</b>. Each row below is one output position; each column is one input pixel. The <span class="acc">outlined</span> row is the current position from the stepper.</p>
+<div class="card">
+  <div class="mxw">
+    <div class="vl">16 output positions</div>
+    <div class="scroll"><div class="mx" id="mx" aria-label="16 by 36 weight matrix of the convolution"></div></div>
+    <div></div><div class="note" style="text-align:center">36 input pixels (the 6×6 image read row by row). Blue/orange: a filter weight. Grey: a filter weight that happens to be 0. Blank: not connected, always 0.</div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="big">576</div><span>weights a dense layer 36 → 16 would learn</span></div>
+    <div class="kpi"><div class="big">9</div><span>weights this conv layer learns (plus 1 bias), whatever the image size</span></div>
+  </div>
+</div>
+<p class="note" style="margin-top:12px">Same idea as the RNN page, where one RNN step turned out to be one dense layer. A CNN shares weights across <b>space</b>; an RNN shares them across <b>time</b>.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Move the shape: the filter finds it anywhere</h2>
+<p>Here an 8×8 image holds a short vertical bar, and the filter is a vertical-line detector. Move the bar. The bright spot in the feature map moves with it, and the <b>largest value anywhere</b> (what <code>AdaptiveMaxPool2d(1)</code> keeps in <code>cnn_pytorch.py</code>) stays the same. So "is there a vertical bar?" gets the same answer wherever the bar is.</p>
+<div class="shift">
+  <div class="card"><div class="gl"><b>Image</b> 8×8</div><div class="g" id="simg" style="grid-template-columns:repeat(8,minmax(0,1fr))"></div>
+    <div class="ctrl" style="margin:12px 0 0"><div class="pad"><span></span><button id="up" aria-label="Move up">↑</button><span></span><button id="lf" aria-label="Move left">←</button><button id="dn" aria-label="Move down">↓</button><button id="rt" aria-label="Move right">→</button></div></div></div>
+  <div class="card"><div class="gl"><b>Filter</b>: vertical line</div><div class="g" id="sflt" style="grid-template-columns:repeat(3,minmax(0,1fr));max-width:150px"></div>
+    <div class="gl" style="margin-top:14px"><b>Feature map</b> 6×6</div><div class="g" id="smap" style="grid-template-columns:repeat(6,minmax(0,1fr))"></div></div>
+  <div class="card"><div class="gl"><b>Global max</b>: largest value in the map</div><div class="big" id="smax" aria-live="polite">54</div>
+    <p class="note" style="margin-top:12px" id="spos"></p>
+    <p style="margin-top:12px;font-size:15.5px">An MLP has <b>one weight per pixel</b>. Weights that learned "bar in column 2" say nothing about column 5, so it must see the bar in every position during training. In <code>cnn_pytorch.py</code>, both models are trained on the same 300 images: the CNN scores <b>100%</b> on new images, the MLP <b>about 45%</b>.</p></div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>From one filter to the network in cnn_pytorch.py</h2>
+<p>A real layer has many filters, each producing its own feature map (a <b>channel</b>). A filter in the second layer spans <b>all</b> the channels below it: 3×3×8 = 72 weights, which combine 8 kinds of edge into one shape.</p>
+<div class="scroll"><table class="t stack">
+<thead><tr><th>Layer</th><th>Output shape</th><th>What it does</th><th>Weights</th></tr></thead>
+<tbody>
+<tr><td>input</td><td class="n">1 × 16 × 16</td><td>one grey image</td><td class="n">0</td></tr>
+<tr><td><code>Conv2d(1, 8, 3, padding=1)</code> + ReLU</td><td class="n">8 × 16 × 16</td><td>8 filters of 3×3: 8 feature maps (edges, line pieces)</td><td class="n">8 × (9 + 1) = 80</td></tr>
+<tr><td><code>MaxPool2d(2)</code></td><td class="n">8 × 8 × 8</td><td>keeps the largest of each 2×2 block: half the size, no weights</td><td class="n">0</td></tr>
+<tr><td><code>Conv2d(8, 16, 3, padding=1)</code> + ReLU</td><td class="n">16 × 8 × 8</td><td>16 filters of 3×3×8: combine edges into shapes</td><td class="n">16 × (72 + 1) = 1,168</td></tr>
+<tr><td><code>AdaptiveMaxPool2d(1)</code></td><td class="n">16</td><td>"was this shape found <i>anywhere</i>?"</td><td class="n">0</td></tr>
+<tr><td><code>Linear(16, 3)</code></td><td class="n">3</td><td>a tiny FFN head: one score per class</td><td class="n">16 × 3 + 3 = 51</td></tr>
+<tr class="tot"><td>CNN total</td><td></td><td></td><td class="n">1,299</td></tr>
+<tr><td>MLP for comparison: <code>Linear(256, 64)</code>, <code>Linear(64, 3)</code></td><td class="n">3</td><td>one weight per pixel per hidden unit</td><td class="n">16,643</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Things that are easy to mix up</h2>
+<ol class="conf">
+<li><b>The filter values are learned.</b> The edge filter above is hand-picked so the sums are easy to read. In a trained CNN, the 9 numbers start random and backprop sets them, just like any other weight. <code>cnn_pytorch.py</code> plots the filters it learned.</li>
+<li><b>"Convolution" in deep learning skips the flip.</b> Maths convolution flips the filter first. Libraries compute cross-correlation (no flip), as on this page, and still call it convolution. Since the weights are learned, it makes no difference.</li>
+<li><b>A filter covers every input channel.</b> For a colour image (3 channels), a 3×3 filter is really 3×3×3 = 27 weights. One filter still produces one feature map.</li>
+<li><b>Output size = (H − K + 2P) / S + 1.</b> H is the input size, K the filter size, P the padding and S the stride (how far it moves). Here: (6 − 3 + 0) / 1 + 1 = 4.</li>
+<li><b>Pooling has no weights.</b> It only shrinks the maps (max or average of each block), so later filters see a bigger part of the image.</li>
+<li><b>The final classifier is an ordinary FFN.</b> The conv layers turn the image into a short vector of "which shapes were found"; a Linear layer makes the decision.</li>
+</ol>
+<p class="links" style="margin-top:18px">In the repo: <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/02_cnn/conv_by_hand.py">conv_by_hand.py</a> (this page's first demo, checked against <code>F.conv2d</code>) · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/02_cnn/cnn_pytorch.py">cnn_pytorch.py</a> (CNN vs MLP) · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/03_rnn/rnn_weights_explained.html">RNN weights explainer</a> · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/00_training_basics/training_basics_explained.html">training basics explainer</a></p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=v=>{const r=Math.round(v*100)/100;return (r<0?'−':'')+Math.abs(r)};
+const tint=(v,m)=>{const p=Math.round(Math.min(1,Math.abs(v)/(m||1))*55);return v===0?'':`background:color-mix(in srgb,var(${v>0?'--pos':'--neg'}) ${p}%,var(--bg))`};
+const pxs=v=>`background:color-mix(in srgb,var(--px) ${Math.round(v/9*100)}%,var(--bg))`;
+const conv=(img,f,H,W)=>{const o=[];for(let i=0;i<=H-3;i++)for(let j=0;j<=W-3;j++){let s=0;for(let a=0;a<3;a++)for(let b=0;b<3;b++)s+=img[(i+a)*W+j+b]*f[a*3+b];o.push(s)}return o};
+
+// ---- presets ----
+const IMGS={
+  'vertical edge':Array.from({length:36},(_,k)=>k%6>=3?9:0),
+  'horizontal edge':Array.from({length:36},(_,k)=>k>=18?9:0),
+  'diagonal line':Array.from({length:36},(_,k)=>Math.floor(k/6)===k%6?9:0),
+  'blank':Array(36).fill(0)};
+const FLTS={'vertical edge':[-1,0,1,-1,0,1,-1,0,1],'horizontal edge':[-1,-1,-1,0,0,0,1,1,1],
+  'diagonal':[2,-1,-1,-1,2,-1,-1,-1,2],'average (blur)':Array(9).fill(1/9)};
+let img=IMGS['vertical edge'].slice(),flt=FLTS['vertical edge'].slice(),pos=0,iname='vertical edge',fname='vertical edge';
+
+// filter inputs are built once, so typing keeps focus
+$('flt').innerHTML=flt.map((_,k)=>`<input id="f${k}" inputmode="decimal" aria-label="filter weight row ${Math.floor(k/3)+1} column ${k%3+1}">`).join('');
+const fillF=()=>flt.forEach((v,k)=>{const e=$('f'+k);e.value=fmt(v).replace('−','-');e.style.cssText=tint(v,2)});
+for(let k=0;k<9;k++)$('f'+k).addEventListener('input',e=>{const v=parseFloat(e.target.value);flt[k]=isFinite(v)?v:0;fname='custom';e.target.style.cssText=tint(flt[k],2);ui(false)});
+
+function ui(full=true){
+  const out=conv(img,flt,6,6),m=Math.max(...out.map(Math.abs),1),cur=pos-1,ci=Math.floor(cur/4),cj=cur%4;
+  const inWin=k=>cur>=0&&Math.floor(k/6)>=ci&&Math.floor(k/6)<ci+3&&k%6>=cj&&k%6<cj+3;
+  $('img').innerHTML=img.map((v,k)=>`<button class="p ${v>4?'on':''} ${inWin(k)?'win':''}" data-k="${k}" style="${pxs(v)}" aria-label="pixel ${Math.floor(k/6)+1},${k%6+1} = ${v}">${v}</button>`).join('');
+  $('out').innerHTML=out.map((v,k)=>`<div class="o ${k===cur?'cur':''}" style="${k<pos?tint(v,m)+';color:var(--ink)':''}">${k<pos?fmt(v):'·'}</div>`).join('');
+  document.querySelectorAll('#isel button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===iname));
+  document.querySelectorAll('#fsel button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===fname));
+  if(full)fillF();
+  $('prev').disabled=pos===0;$('next').disabled=$('all').disabled=pos===16;
+  // calc panel
+  if(cur<0){$('calc').innerHTML=`<h3>What one position computes</h3><p>Press <b>Next position</b>. The filter's window starts in the top-left corner. At each position: multiply the 9 pixels under the window by the 9 filter weights, pair by pair, and add the 9 products.</p><p class="note" style="margin:0">Output 4×4 = 16 positions, all computed with the same 9 weights.</p>`}
+  else{const patch=[],prod=[];for(let a=0;a<3;a++)for(let b=0;b<3;b++){const v=img[(ci+a)*6+cj+b];patch.push(v);prod.push(v*flt[a*3+b])}
+    const pm=Math.max(...prod.map(Math.abs),1),g=(arr,st)=>`<div class="g" style="grid-template-columns:repeat(3,minmax(0,1fr))">${arr.map((v,k)=>`<div style="${st(v,k)}">${fmt(v)}</div>`).join('')}</div>`;
+    $('calc').innerHTML=`<h3>Position ${pos} of 16: output row ${ci+1}, column ${cj+1}</h3>
+    <p class="note">Patch under the window × filter, pair by pair, then add all 9.</p>
+    <div class="calc">${g(patch,v=>pxs(v)+(v>4?';color:var(--bg)':''))}<span class="op">×</span>${g(flt,v=>tint(v,2))}<span class="op">=</span>${g(prod,v=>tint(v,pm))}<span class="op">→</span><span class="sum">${fmt(out[cur])}</span></div>
+    <p style="margin:12px 0 0">${prod.map(v=>v<0?`(${fmt(v)})`:fmt(v)).join(' + ')} = <b>${fmt(out[cur])}</b>. ${Math.abs(out[cur])>=m*0.6&&out[cur]!==0?'A large value: the pattern the filter looks for is under the window.':out[cur]===0?'Zero: nothing the filter cares about here.':''}</p>`}
+  drawMx(cur);
+}
+$('img').onclick=e=>{const k=e.target.dataset.k;if(k===undefined)return;img[+k]=img[+k]>4?0:9;iname='custom';ui(false)};
+$('isel').innerHTML=Object.keys(IMGS).map(n=>`<button data-i="${n}">${n}</button>`).join('');
+$('fsel').innerHTML=Object.keys(FLTS).map(n=>`<button data-f="${n}">${n}</button>`).join('');
+$('isel').onclick=e=>{const n=e.target.dataset.i;if(n){img=IMGS[n].slice();iname=n;ui()}};
+$('fsel').onclick=e=>{const n=e.target.dataset.f;if(n){flt=FLTS[n].slice();fname=n;ui()}};
+$('next').onclick=()=>{if(pos<16){pos++;ui(false)}};
+$('prev').onclick=()=>{if(pos>0){pos--;ui(false)}};
+$('all').onclick=()=>{pos=16;ui(false)};
+$('reset').onclick=()=>{pos=0;img=IMGS['vertical edge'].slice();flt=FLTS['vertical edge'].slice();iname=fname='vertical edge';ui()};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight'&&e.target.closest('#img,#next,#prev'))$('next').click()});
+
+// ---- matrix view: row r = output (i,j); column = pixel; weight = filter value where the window covers it ----
+function drawMx(cur){
+  let h='';for(let r=0;r<16;r++){const i=Math.floor(r/4),j=r%4;for(let c=0;c<36;c++){const pi=Math.floor(c/6),pj=c%6,a=pi-i,b=pj-j;
+    const w=a>=0&&a<3&&b>=0&&b<3?flt[a*3+b]:null;h+=`<i class="${r===cur?'r':''}" style="${w===null?'':w===0?'background:var(--rule)':tint(w,Math.max(...flt.map(Math.abs),1e-9))}"></i>`}}
+  $('mx').innerHTML=h;
+}
+
+// ---- shift demo ----
+const SF=[-1,2,-1,-1,2,-1,-1,2,-1];
+$('sflt').innerHTML=SF.map(v=>`<div style="${tint(v,2)}">${fmt(v)}</div>`).join('');
+let br=2,bc=2;
+function drawShift(){
+  const im=Array(64).fill(0);for(let d=0;d<3;d++)im[(br+d)*8+bc]=9;
+  const mp=conv(im,SF,8,8),mx=Math.max(...mp),at=mp.indexOf(mx);
+  $('simg').innerHTML=im.map(v=>`<div class="o" style="${pxs(v)};color:${v>4?'var(--bg)':'transparent'}">${v}</div>`).join('');
+  $('smap').innerHTML=mp.map((v,k)=>`<div class="o ${k===at?'cur':''}" style="${tint(v,54)};color:var(--ink)">${fmt(v)}</div>`).join('');
+  $('smax').textContent=mx;
+  $('spos').textContent=`Bar at rows ${br+1}–${br+3}, column ${bc+1}. Peak at map row ${Math.floor(at/6)+1}, column ${at%6+1}.`;
+  $('up').disabled=br===0;$('dn').disabled=br===5;$('lf').disabled=bc===1;$('rt').disabled=bc===6;
+}
+$('up').onclick=()=>{br=Math.max(0,br-1);drawShift()};$('dn').onclick=()=>{br=Math.min(5,br+1);drawShift()};
+$('lf').onclick=()=>{bc=Math.max(1,bc-1);drawShift()};$('rt').onclick=()=>{bc=Math.min(6,bc+1);drawShift()};
+ui();drawShift();
+}
+</script>
+</body>
+</html>
