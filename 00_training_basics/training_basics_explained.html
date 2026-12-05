@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batches, Steps and Epochs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, calm and precise, like a good textbook figure (same series as the RNN page)
+   IDEA a lab bench: the dataset laid out as numbered samples, cut into batches, each batch moving the weights once
+   PICTURE sample strip split into batches; the data with the current line; the loss bowl with the path the weights take
+   COLOUR white ground, ink, emerald for "the current batch"; blue/orange only for the sign of numbers
+   TYPE Schibsted Grotesk 800 titles + Schibsted Grotesk text, JetBrains Mono for numbers
+   LAYOUT emerald title band; strip + two figures; calc panel and controls beneath; then vocabulary and sequence batching */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111412,#e6f2ec);--mute:light-dark(#545c58,#9db3a8);
+--rule:light-dark(#dfe4e1,#1d3329);--panel:light-dark(#f6f8f7,#0a2018);
+--acc:light-dark(#00875a,#2fd197);--accbg:light-dark(#d5f3e6,#0d3a29);
+--pos:light-dark(#2f6fd6,#6fa3ff);--neg:light-dark(#e07b00,#ffa64d);
+--band:light-dark(#00a86b,#0b3a27);--bandink:light-dark(#04140d,#e6f2ec)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:12px}
+h3{font-size:19px;letter-spacing:-.01em;margin-bottom:8px}
+p{margin:0 0 12px;max-width:70ch}
+.top{background:var(--band);color:var(--bandink)}
+.top p{font-size:18px;margin-top:14px;max-width:64ch}
+.card{border:1px solid var(--rule);border-radius:14px;padding:18px;background:var(--bg)}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;margin-top:18px}
+.note{font-size:14px;color:var(--mute)}
+code{font:13.5px "JetBrains Mono",monospace}
+.acc{color:var(--acc);font-weight:700}
+/* counters */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.stat{border-top:2px solid var(--ink);padding-top:6px}
+.stat b{display:block;font:700 clamp(22px,3vw,30px) "JetBrains Mono",monospace;letter-spacing:-.02em}
+.stat span{font-size:14px;color:var(--mute)}
+/* sample strip */
+.strip{display:flex;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid var(--rule);border-radius:14px;background:var(--panel)}
+.bt{display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:10px;border:1.5px solid transparent}
+.bt small{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.bt .chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{width:34px;height:30px;border-radius:7px;display:grid;place-items:center;font:600 12.5px "JetBrains Mono",monospace;background:var(--bg);border:1px solid var(--rule)}
+.bt.done{opacity:.4}
+.bt.cur{border-color:var(--acc);background:var(--accbg)}
+.bt.cur .chip{border-color:var(--acc);color:var(--acc)}
+.bt.cur small{color:var(--acc);font-weight:700}
+/* figures */
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:18px}
+.figs svg{display:block;width:100%;height:auto}
+svg text{font:12.5px "Schibsted Grotesk",sans-serif;fill:var(--mute)}
+svg .lbl{fill:var(--ink);font-weight:700}
+/* calc table */
+.mt{border-collapse:collapse;width:100%;font:13.5px "JetBrains Mono",monospace}
+.mt th{font:12.5px "Schibsted Grotesk",sans-serif;color:var(--mute);text-align:right;padding:2px 6px;border-bottom:1px solid var(--rule)}
+.mt td{text-align:right;padding:4px 6px;white-space:nowrap;border-radius:5px}
+.mt tr.sum td{font-weight:700;border-top:2px solid var(--ink)}
+.upd{margin-top:12px;font:14px "JetBrains Mono",monospace;display:grid;gap:4px}
+.upd div{white-space:nowrap;overflow-x:auto}
+.big{font:700 18px "Schibsted Grotesk",sans-serif;margin:10px 0 0}
+/* controls */
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:600 16px "Schibsted Grotesk",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button:hover{opacity:.85}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+label,.lab{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+/* sequence section */
+.seq{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:end}
+.row span{font-size:13.5px;white-space:nowrap}
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;height:42px;align-items:end;border-bottom:1px solid var(--rule)}
+.bars i{display:block;background:var(--ink);border-radius:3px 3px 0 0}
+.axis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;font:12.5px "JetBrains Mono",monospace;color:var(--mute);text-align:center}
+.ffn{border-collapse:separate;border-spacing:3px;font:13.5px "JetBrains Mono",monospace}
+.ffn td{padding:6px 12px;border-radius:6px;background:var(--panel);text-align:right}
+.ffn th{font:12.5px "Schibsted Grotesk",sans-serif;color:var(--mute);padding:2px 8px;text-align:right}
+.status{font-weight:700;margin-top:10px}
+.bad{color:var(--neg)}
+/* tables */
+table.t{border-collapse:collapse;width:100%;font-size:15px}
+table.t th,table.t td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+table.t th{font-weight:700;border-bottom:2px solid var(--ink)}
+table.t td.n{text-align:right;font-family:"JetBrains Mono",monospace;font-size:14px;white-space:nowrap}
+ol.conf{padding-left:22px;max-width:76ch}
+ol.conf li{margin-bottom:10px}
+.links a{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+@media(max-width:860px){.grid2,.figs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.duo{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+table.t{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}table.t.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}table.t.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;overflow-wrap:anywhere;color:var(--mute);font-size:13px;font-family:"Schibsted Grotesk",sans-serif}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>One batch makes one update. One epoch uses every sample once.</h1>
+<p>Training is a loop of steps. Each step takes a small group of samples (a <b>batch</b>), averages their losses, and moves the weights <b>once</b>. When every sample has been used, that is one <b>epoch</b>. Then the samples are shuffled and it starts again.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>Watch it happen</h2>
+<p>A tiny model with just two weights, <code>y = w·x + b</code>, is fitted to 24 samples (24 points). With two weights, the loss can be drawn as a bowl and you can watch where the weights go. Pick a batch size, then press <b>Next step</b>.</p>
+
+<div class="stats" aria-live="polite">
+  <div class="stat"><b id="sEp">1</b><span>epoch</span></div>
+  <div class="stat"><b id="sSt">0 / 6</b><span>step in this epoch</span></div>
+  <div class="stat"><b id="sUp">0</b><span>weight updates so far</span></div>
+  <div class="stat"><b id="sLo">0</b><span>loss on all 24 samples</span></div>
+</div>
+
+<div class="lab">This epoch's order: the 24 sample numbers after shuffling, cut into batches</div>
+<div class="strip" id="strip"></div>
+
+<div class="figs">
+  <figure class="card" style="margin:0">
+    <h3>The data and the current line</h3>
+    <svg id="scat" viewBox="0 0 420 300" role="img" aria-label="Scatter plot of the 24 samples with the current fitted line. The current batch's points are highlighted."></svg>
+    <p class="note" style="margin:0"><span class="acc">Green</span> points are the current batch. The line is <code>w·x + b</code> with the current weights.</p>
+  </figure>
+  <figure class="card" style="margin:0">
+    <h3>The weights moving downhill on the loss</h3>
+    <svg id="bowl" viewBox="0 0 420 300" role="img" aria-label="Contour plot of the loss over w and b, with the path the weights have taken, one dot per update."></svg>
+    <p class="note" style="margin:0">Each ring is one loss level on all 24 samples; the cross is the best fit. <b>One dot = one update.</b> Runs with other batch sizes stay as faded trails so you can compare.</p>
+  </figure>
+</div>
+
+<div class="grid2">
+  <div class="card" id="calc" aria-live="polite"></div>
+  <div class="card">
+    <span class="lab">Batch size B (N = 24 samples)</span>
+    <div class="ctrl" id="bsel"></div>
+    <div class="ctrl">
+      <button id="prev">← Prev</button>
+      <button id="next" class="pri">Next step →</button>
+      <button id="play">Play</button>
+      <button id="ep">Finish epoch</button>
+      <button id="reset">Reset</button>
+    </div>
+    <span class="lab">Batch loss is the…</span>
+    <div class="ctrl" id="rsel">
+      <button data-r="mean" aria-pressed="true">mean of the B losses</button>
+      <button data-r="sum" aria-pressed="false">sum</button>
+    </div>
+    <p class="note" style="margin:0">Learning rate <code>lr = 0.2</code> for every setting. With the <b>mean</b>, that one value works for B = 1 and B = 24 alike. Switch to <b>sum</b> with B = 24: each step becomes 24 times bigger, and training blows up.</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>The vocabulary</h2>
+<p>The numbers are from the demo above with B = 4, and from <code>batching_numpy.py</code> in this folder (N = 600, B = 32).</p>
+<div class="scroll"><table class="t stack">
+<thead><tr><th>Term</th><th>Meaning</th><th>Demo above</th><th>batching_numpy.py</th></tr></thead>
+<tbody>
+<tr><td><b>Sample</b></td><td>One training example. For an FFN, one vector. For a CNN, one image. For an RNN, one <i>whole sequence</i>.</td><td>one point (x, y)</td><td>one 2D spiral point</td></tr>
+<tr><td><b>N</b></td><td>How many samples the training set has.</td><td class="n">24</td><td class="n">600</td></tr>
+<tr><td><b>Batch</b>, size B</td><td>The samples used together for one update. All of them go through the same weights.</td><td class="n">4</td><td class="n">32</td></tr>
+<tr><td><b>Step</b> (iteration)</td><td>One update: forward pass on the batch → mean loss → backward → <code>W ← W − lr × gradient</code>.</td><td>one dot on the bowl</td><td>one <code>opt.step()</code></td></tr>
+<tr><td><b>Epoch</b></td><td>One pass over all N samples = ⌈N / B⌉ steps. The order is reshuffled at the start of each one.</td><td class="n">6 steps</td><td class="n">19 steps (last batch: 24)</td></tr>
+<tr><td><b>Learning rate</b></td><td>How far each step moves the weights along the gradient.</td><td class="n">0.2</td><td class="n">0.5</td></tr>
+</tbody></table></div>
+
+<h3 style="margin-top:28px">Three ways to choose B</h3>
+<div class="scroll"><table class="t stack">
+<thead><tr><th>Name</th><th>B</th><th>Updates per epoch</th><th>What it is like</th></tr></thead>
+<tbody>
+<tr><td><b>Full-batch gradient descent</b></td><td class="n">N</td><td class="n">1</td><td>Every step uses the exact gradient, so the path is smooth. But there is only one step per epoch, and all the data must fit in memory at once.</td></tr>
+<tr><td><b>Stochastic gradient descent</b> (SGD)</td><td class="n">1</td><td class="n">N</td><td>Many quick steps, each from a single sample's gradient. The path zigzags. "Stochastic" means the gradient comes from a random part of the data, so it is a noisy estimate.</td></tr>
+<tr><td><b>Mini-batch SGD</b> (the usual one)</td><td class="n">16 – 512</td><td class="n">⌈N / B⌉</td><td>A compromise: plenty of steps, each averaged over B samples, and the B samples run together as one matrix multiply. When people say "SGD" today, they usually mean this.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Batches for sequences: shuffle the samples, never the time steps</h2>
+<p>An FFN batch is a table: one row per sample. An RNN batch has an extra axis, <b>time</b>: shape <code>(B, T, F)</code>. Each row is one whole sequence. Shuffling picks <i>which sequences</i> go into a batch. The steps inside each sequence must stay in order, because the order is the information.</p>
+<div class="duo">
+  <div class="card">
+    <h3>FFN batch: (B, F) = (6, 2)</h3>
+    <p class="note">No time axis. Each row is independent, so shuffling rows is all there is.</p>
+    <div class="scroll"><table class="ffn" id="ffnT"></table></div>
+    <div class="ctrl" style="margin:12px 0 0"><button id="ffnS">Shuffle samples</button></div>
+  </div>
+  <div class="card">
+    <h3>RNN batch: (B, T, F) = (6, 8, 1)</h3>
+    <p class="note">Each row is one sequence of 8 values. Its label is whether it rises or falls, so only the order tells the two apart.</p>
+    <div class="seq" id="seq"></div>
+    <div class="ctrl" style="margin:12px 0 0">
+      <button id="shB">Shuffle along B</button>
+      <button id="shT">Shuffle along T</button>
+      <button id="shR">Restore</button>
+    </div>
+    <div class="status" id="seqS" aria-live="polite"></div>
+  </div>
+</div>
+<p class="note" style="margin-top:14px">In <code>batching_pytorch.py</code>, an RNN trained this way reaches 100%. Shuffling the time steps of the same data drops it to 54%, a coin flip. The hidden state <code>h</code> starts at zero for every sequence in every batch, and the B sequences run side by side, each with its own <code>h</code>.</p>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>Things that are easy to mix up</h2>
+<ol class="conf">
+<li><b>Step vs epoch.</b> A step is one update. An epoch is a whole pass over the data, so it contains ⌈N / B⌉ steps. "Trained for 100 epochs" with B = 32 on 600 samples means 1,900 updates.</li>
+<li><b>Batch size vs number of batches.</b> B is how many samples are in a batch; ⌈N / B⌉ is how many batches there are. Doubling B halves the number of updates per epoch.</li>
+<li><b>Weights don't change inside a batch.</b> All B samples see the same weights. Their gradients are averaged and applied once. The gradient of the mean loss is exactly the mean of the per-sample gradients.</li>
+<li><b>The last batch can be smaller.</b> 24 samples with B = 5 gives batches of 5, 5, 5, 5, 4. In PyTorch, <code>drop_last=True</code> skips the small one.</li>
+<li><b>The printed loss is often just one batch's loss.</b> It jumps around even while training is going well. Look at the loss on all the data, or a running average.</li>
+<li><b>PyTorch adds gradients up until you clear them.</b> That's why every loop calls <code>opt.zero_grad()</code> before <code>loss.backward()</code>.</li>
+</ol>
+<p class="links" style="margin-top:18px">In the repo: <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/00_training_basics/batching_numpy.py">batching_numpy.py</a> (the proof, a traced epoch, three batch sizes) · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/00_training_basics/batching_pytorch.py">batching_pytorch.py</a> (DataLoader and (B, T, F) batches) · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/03_rnn/rnn_weights_explained.html">RNN weights explainer</a></p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const f2=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
+const tint=(v,m=1)=>{const p=Math.round(Math.min(1,Math.abs(v)/m)*50);return `background:color-mix(in srgb,var(${v>=0?'--pos':'--neg'}) ${p}%,transparent)`};
+// seeded random numbers, so Reset and Prev reproduce the same run
+const nx=o=>{o.s=(o.s+0x6D2B79F5)|0;let t=o.s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};
+const shuffle=(a,o)=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(nx(o)*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// ---- data: 24 points around y = 2x + 1 ----
+const N=24,LR=0.2,W0=-1.5,B0=-2.2,dr={s:7};
+const X=[],Y=[];
+for(let i=0;i<N;i++){const x=-1.5+3*nx(dr);const g=Math.sqrt(-2*Math.log(nx(dr)+1e-9))*Math.cos(2*Math.PI*nx(dr));X.push(x);Y.push(2*x+1+0.45*g)}
+const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const Sx=mean(X),Sxx=mean(X.map(x=>x*x)),Sy=mean(Y),Sxy=mean(X.map((x,i)=>x*Y[i]));
+const fullLoss=(w,b)=>mean(X.map((x,i)=>(w*x+b-Y[i])**2));
+const det=Sxx-Sx*Sx,wS=(Sxy-Sx*Sy)/det,bS=Sy-wS*Sx,Ls=fullLoss(wS,bS);
+
+// ---- state ----
+let B=4,red='mean',st,hist=[],timer=null;
+const trails={};
+const fresh=()=>{const o={s:11};return{rng:o,order:shuffle([...Array(N).keys()],o),epoch:1,s:0,w:W0,b:B0,ups:0,path:[[W0,B0]],last:null,dead:false}};
+const nSteps=()=>Math.ceil(N/B);
+const key=()=>`B = ${B}${red==='sum'?', sum':''}`;
+
+function step(){
+  if(st.dead)return;
+  hist.push(JSON.stringify(st));
+  if(st.s===nSteps()){st.epoch++;st.s=0;st.order=shuffle(st.order,st.rng)}
+  const idx=st.order.slice(st.s*B,(st.s+1)*B);
+  const rows=idx.map(i=>{const p=st.w*X[i]+st.b,e=p-Y[i];return{i,x:X[i],y:Y[i],p,e,gw:2*e*X[i],gb:2*e}});
+  const k=red==='mean'?rows.length:1;
+  const gw=rows.reduce((s,r)=>s+r.gw,0)/k,gb=rows.reduce((s,r)=>s+r.gb,0)/k;
+  st.last={rows,gw,gb,w0:st.w,b0:st.b,epoch:st.epoch,s:st.s+1};
+  st.w-=LR*gw;st.b-=LR*gb;st.s++;st.ups++;
+  st.path.push([st.w,st.b]);
+  if(!isFinite(st.w)||Math.abs(st.w)+Math.abs(st.b)>1e4)st.dead=true;
+  trails[key()]=st.path;
+}
+
+// ---- drawing ----
+const WD=[-2.5,4.2],BD=[-3.2,3.2],XD=[-1.7,1.7],YD=[-3.6,5.6];
+const P={l:40,r:12,t:12,b:34,w:420,h:300};
+const sx=(v,d)=>P.l+(v-d[0])/(d[1]-d[0])*(P.w-P.l-P.r);
+const sy=(v,d)=>P.h-P.b-(v-d[0])/(d[1]-d[0])*(P.h-P.t-P.b);
+const axes=(xd,yd,xl,yl,xt,yt)=>`<rect x="${P.l}" y="${P.t}" width="${P.w-P.l-P.r}" height="${P.h-P.t-P.b}" fill="none" stroke="var(--rule)"/>`+
+  xt.map(v=>`<text x="${sx(v,xd)}" y="${P.h-P.b+16}" text-anchor="middle">${v}</text>`).join('')+
+  yt.map(v=>`<text x="${P.l-6}" y="${sy(v,yd)+4}" text-anchor="end">${v}</text>`).join('')+
+  `<text class="lbl" x="${(P.l+P.w-P.r)/2}" y="${P.h-3}" text-anchor="middle">${xl}</text><text class="lbl" x="12" y="${(P.t+P.h-P.b)/2}" text-anchor="middle" transform="rotate(-90 12 ${(P.t+P.h-P.b)/2})">${yl}</text>`;
+const clip=id=>`<defs><clipPath id="${id}"><rect x="${P.l}" y="${P.t}" width="${P.w-P.l-P.r}" height="${P.h-P.t-P.b}"/></clipPath></defs>`;
+
+// loss rings: L = Ls + dᵀAd with A = [[Sxx,Sx],[Sx,1]], drawn from its eigenvectors
+const tr=Sxx+1,dt=Sxx-Sx*Sx,l1=tr/2+Math.sqrt(tr*tr/4-dt),l2=tr/2-Math.sqrt(tr*tr/4-dt);
+let v1=[Sx,l1-Sxx];const nv=Math.hypot(...v1)||1;v1=[v1[0]/nv,v1[1]/nv];const v2=[-v1[1],v1[0]];
+const rings=[0.15,0.4,1,2.2,4.5,9,18,36].map(c=>{let d='';for(let k=0;k<=72;k++){const t=k/72*2*Math.PI,a=Math.sqrt(c/l1)*Math.cos(t),q=Math.sqrt(c/l2)*Math.sin(t);
+  const w=wS+a*v1[0]+q*v2[0],b=bS+a*v1[1]+q*v2[1];d+=(k?'L':'M')+sx(w,WD).toFixed(1)+','+sy(b,BD).toFixed(1)}return `<path d="${d}" fill="none" stroke="var(--rule)" stroke-width="1.3"/>`}).join('');
+
+function draw(){
+  // counters
+  $('sEp').textContent=st.epoch;$('sSt').textContent=`${st.s} / ${nSteps()}`;$('sUp').textContent=st.ups;
+  const L=fullLoss(st.w,st.b);$('sLo').textContent=st.dead?'diverged':L>999?L.toExponential(1):L.toFixed(3);
+  // strip
+  const cur=st.s-1;
+  $('strip').innerHTML=Array.from({length:nSteps()},(_,k)=>{const ids=st.order.slice(k*B,(k+1)*B);
+    const c=k===cur&&st.last?'cur':k<cur||(k===cur&&!st.last)?'done':'';
+    return `<div class="bt ${c}"><small>batch ${k+1}${ids.length<B?' (smaller)':''}</small><div class="chips">${ids.map(i=>`<span class="chip">#${i+1}</span>`).join('')}</div></div>`}).join('');
+  const inB=new Set(st.last&&st.last.s===st.s?st.last.rows.map(r=>r.i):[]);
+  // scatter
+  const ly=x=>st.w*x+st.b;
+  $('scat').innerHTML=clip('c1')+axes(XD,YD,'x','y',[-1.5,-1,-0.5,0,0.5,1,1.5],[-2,0,2,4])+
+    `<g clip-path="url(#c1)"><line x1="${sx(XD[0],XD)}" y1="${sy(ly(XD[0]),YD)}" x2="${sx(XD[1],XD)}" y2="${sy(ly(XD[1]),YD)}" stroke="var(--ink)" stroke-width="2.5"/>`+
+    X.map((x,i)=>inB.has(i)?'':`<circle cx="${sx(x,XD)}" cy="${sy(Y[i],YD)}" r="4.5" fill="var(--mute)" opacity=".55"/>`).join('')+
+    X.map((x,i)=>inB.has(i)?`<line x1="${sx(x,XD)}" y1="${sy(Y[i],YD)}" x2="${sx(x,XD)}" y2="${sy(ly(x),YD)}" stroke="var(--acc)" stroke-dasharray="3 3"/><circle cx="${sx(x,XD)}" cy="${sy(Y[i],YD)}" r="7" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/>`:'').join('')+`</g>`;
+  // bowl
+  const pathD=p=>p.map(([w,b],k)=>(k?'L':'M')+sx(w,WD).toFixed(1)+','+sy(Math.max(-1e4,Math.min(1e4,b)),BD).toFixed(1)).join('');
+  const ghosts=Object.entries(trails).filter(([k])=>k!==key()).map(([k,p])=>{const e=p[Math.floor((p.length-1)*0.4)];
+    const ok=isFinite(e[0])&&e[0]>WD[0]&&e[0]<WD[1]&&e[1]>BD[0]&&e[1]<BD[1];
+    return `<path d="${pathD(p)}" fill="none" stroke="var(--mute)" stroke-width="1.5" opacity=".45"/>`+(ok?`<text x="${sx(e[0],WD)+6}" y="${sy(e[1],BD)-6}">${k}</text>`:'')}).join('');
+  const lastPt=st.path[st.path.length-1];
+  $('bowl').innerHTML=clip('c2')+axes(WD,BD,'weight w','bias b',[-2,-1,0,1,2,3,4],[-3,-2,-1,0,1,2,3])+`<g clip-path="url(#c2)">${rings}${ghosts}`+
+    `<path d="M${sx(wS,WD)-6},${sy(bS,BD)-6}l12,12m0,-12l-12,12" stroke="var(--ink)" stroke-width="2"/>`+
+    `<path d="${pathD(st.path)}" fill="none" stroke="var(--ink)" stroke-width="2"/>`+
+    st.path.slice(1,-1).map(([w,b])=>`<circle cx="${sx(w,WD)}" cy="${sy(b,BD)}" r="2.6" fill="var(--ink)"/>`).join('')+
+    `<circle cx="${sx(lastPt[0],WD)}" cy="${sy(lastPt[1],BD)}" r="7" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/></g>`+
+    `<text x="${sx(W0,WD)+8}" y="${sy(B0,BD)+4}">start</text>`;
+  // calc panel
+  const c=st.last;
+  if(!c){$('calc').innerHTML=`<h3>What one step computes</h3><p>Press <b>Next step</b>. The first batch of this epoch is samples ${st.order.slice(0,B).map(i=>'#'+(i+1)).join(', ')}. Each one will get its own gradient from the <i>same</i> w and b; then the gradients are averaged and the weights move once.</p><p class="note" style="margin:0">Loss for one sample: (w·x + b − y)². Its gradients: ∂/∂w = 2·error·x and ∂/∂b = 2·error.</p>`;return}
+  const show=c.rows.slice(0,8),more=c.rows.length-show.length,m=Math.max(...c.rows.map(r=>Math.max(Math.abs(r.gw),Math.abs(r.gb))),1);
+  $('calc').innerHTML=`<h3>Epoch ${c.epoch}, step ${c.s}: ${c.rows.length} sample${c.rows.length>1?'s':''}, 1 update</h3>
+  <p class="note">Every row uses the same weights, w = ${f2(c.w0)} and b = ${f2(c.b0)}. Shading: blue positive, orange negative.</p>
+  <div class="scroll"><table class="mt"><thead><tr><th>sample</th><th>x</th><th>y</th><th>w·x+b</th><th>error</th><th>∂L/∂w</th><th>∂L/∂b</th></tr></thead><tbody>
+  ${show.map(r=>`<tr><td>#${r.i+1}</td><td>${f2(r.x)}</td><td>${f2(r.y)}</td><td>${f2(r.p)}</td><td>${f2(r.e)}</td><td style="${tint(r.gw,m)}">${f2(r.gw)}</td><td style="${tint(r.gb,m)}">${f2(r.gb)}</td></tr>`).join('')}
+  ${more?`<tr><td colspan="7" style="text-align:left;font-family:inherit" class="note">… and ${more} more rows like these</td></tr>`:''}
+  <tr class="sum"><td colspan="5" style="text-align:left">${red==='mean'?`mean of ${c.rows.length}`:`sum of ${c.rows.length}`}</td><td>${f2(c.gw)}</td><td>${f2(c.gb)}</td></tr></tbody></table></div>
+  <div class="upd"><div>w ← ${f2(c.w0)} − 0.2 × (${f2(c.gw)}) = <b>${f2(c.w0-LR*c.gw)}</b></div><div>b ← ${f2(c.b0)} − 0.2 × (${f2(c.gb)}) = <b>${f2(c.b0-LR*c.gb)}</b></div></div>
+  ${st.dead?'<p class="big bad">The weights have blown up. With the sum, the step grows with B, so lr = 0.2 is far too big for B = 24.</p>':c.s===nSteps()?`<p class="big">Epoch ${c.epoch} done: every sample used once, ${nSteps()} update${nSteps()>1?'s':''}. The next step reshuffles.</p>`:''}`;
+}
+function ui(){
+  $('bsel').innerHTML=[1,4,8,24].map(v=>`<button data-b="${v}" aria-pressed="${v===B}">${v===24?'24 (full batch)':v}</button>`).join('');
+  document.querySelectorAll('#rsel button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===red));
+  $('prev').disabled=!hist.length;$('next').disabled=$('ep').disabled=st.dead;
+  draw();
+}
+const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='Play'};
+const reset=()=>{stop();st=fresh();hist=[];delete trails[key()];ui()};
+$('next').onclick=()=>{step();ui()};
+$('prev').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());trails[key()]=st.path;ui()}};
+$('ep').onclick=()=>{do step();while(st.s<nSteps()&&!st.dead);ui()};
+$('reset').onclick=reset;
+$('play').onclick=()=>{if(timer)return stop();$('play').textContent='Pause';timer=setInterval(()=>{step();ui();if(st.dead||st.epoch>=30&&st.s===nSteps())stop()},matchMedia('(prefers-reduced-motion: reduce)').matches?900:380)};
+$('bsel').onclick=e=>{const v=+e.target.dataset.b;if(v&&v!==B){B=v;reset()}};
+$('rsel').onclick=e=>{const r=e.target.dataset.r;if(r&&r!==red){red=r;reset()}};
+reset();
+
+// ---- FFN (B, F) table ----
+const fd={s:3};let ffn=Array.from({length:6},(_,i)=>({id:i+1,a:(nx(fd)*2-1).toFixed(2),b:(nx(fd)*2-1).toFixed(2)}));
+const drawF=()=>{$('ffnT').innerHTML=`<tr><th>sample</th><th>feature 1</th><th>feature 2</th></tr>`+ffn.map(r=>`<tr><th>#${r.id}</th><td>${r.a.replace('-','−')}</td><td>${r.b.replace('-','−')}</td></tr>`).join('')};
+$('ffnS').onclick=()=>{ffn=shuffle(ffn,fd);drawF()};drawF();
+
+// ---- RNN (B, T, F) sequences ----
+const sd={s:5},T=8;
+const base=Array.from({length:6},(_,i)=>{const v=Array.from({length:T},()=>0.1+0.9*nx(sd)).sort((a,b)=>a-b);const up=i%2===0;return{id:i+1,up,v:up?v:v.reverse()}});
+let rows=base,perm=[...Array(T).keys()];
+const drawS=()=>{const ok=perm.every((p,i)=>p===i);
+  $('seq').innerHTML=`<div class="row"><span></span><div class="axis">${perm.map(p=>`<span>t${p+1}</span>`).join('')}</div></div>`+
+  rows.map(r=>`<div class="row"><span>seq #${r.id} · ${ok?(r.up?'rising':'falling'):'<span class="bad">?</span>'}</span><div class="bars">${perm.map(p=>`<i style="height:${Math.round(r.v[p]*100)}%"></i>`).join('')}</div></div>`).join('');
+  $('seqS').innerHTML=ok?'Each sequence is still in time order, so rising vs falling can be learned.':'<span class="bad">The time steps are scrambled. The values are the same, but rising vs falling is gone.</span>'};
+$('shB').onclick=()=>{rows=shuffle(rows,sd);drawS()};
+$('shT').onclick=()=>{do perm=shuffle(perm,sd);while(perm.every((p,i)=>p===i));drawS()};
+$('shR').onclick=()=>{rows=base;perm=[...Array(T).keys()];drawS()};
+drawS();
+}
+</script>
+</body>
+</html>

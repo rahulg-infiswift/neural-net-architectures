@@ -57,6 +57,15 @@ SGD B=1              1  0.05          600          60000      0.0386    98.17%
 * **RNN:** a sample is a whole **sequence**, and a batch has shape `(B, T, F)`. Shuffle **along B** (which sequences go together); never along **T** (the steps inside a sequence). `batching_pytorch.py` trains an RNN to tell rising from falling sequences (100%), then scrambles the time steps of the same data: accuracy drops to about 50%, a coin flip.
 * The hidden state `h` starts at zero for every batch. Sequences in a batch are processed in parallel, each with its own `h`.
 
+## Visual explainer
+
+[`training_basics_explained.html`](training_basics_explained.html) is an interactive page. Download it or clone the repo, then open it in a browser (`open 00_training_basics/training_basics_explained.html` on macOS); GitHub only shows the source. It covers:
+
+* a two-weight model (`y = w·x + b`) fitted to 24 points, stepped one batch at a time: the shuffled sample order cut into batches, the batch's points on the data, and the weights' path down the loss bowl (one dot per update)
+* the per-sample gradients for the current batch, their mean, and the single update made from it
+* batch sizes 1, 4, 8 and 24 with the same `lr`, so you can compare the smooth full-batch path with the zigzag of B = 1, and a **sum** switch that makes B = 24 blow up
+* `(B, F)` vs `(B, T, F)` batches: shuffle along B, or along T and watch rising vs falling disappear
+
 ## Files
 
 | File | What it shows |
