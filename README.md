@@ -4,6 +4,7 @@ Small, runnable examples for learning how the core neural network architectures 
 
 | # | Architecture | Built-in assumption | Dummy task |
 |---|---|---|---|
+| [00](00_training_basics/) | *training loop* | | samples, batches, steps, epochs; why one update per batch |
 | [01](01_feedforward/) | Feed-forward (MLP) | none: input is a flat vector | classify 2D spiral points |
 | [02](02_cnn/) | Convolutional (CNN) | **space**: local patterns repeat anywhere | find bars/diagonals at random positions in images |
 | [03](03_rnn/) | Recurrent (RNN, LSTM) | **time**: order matters, carry a memory | predict / classify waves, remember across long gaps |
@@ -21,6 +22,9 @@ pip install -r requirements.txt
 Run any script from the repo root. Plots are saved to `outputs/`.
 
 ```bash
+python 00_training_basics/batching_numpy.py
+python 00_training_basics/batching_pytorch.py
+
 python 01_feedforward/ffn_numpy.py
 python 01_feedforward/ffn_pytorch.py
 
@@ -39,4 +43,4 @@ python 03_rnn/lstm_vs_rnn.py
 * **CNN:** the same small FFN (a filter) applied at **every position in space**, sharing weights.
 * **RNN:** the same small FFN (the cell) applied at **every step in time**, sharing weights *and* passing a hidden state forward.
 
-All three are trained the same way: forward → loss → backprop → gradient step.
+All three are trained the same way: forward → loss → backprop → gradient step, one step per batch. [00_training_basics](00_training_basics/) covers that loop.
