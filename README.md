@@ -17,6 +17,7 @@ Open these in the browser:
 * [Batches, steps and epochs](https://rahulg-infiswift.github.io/neural-net-architectures/00_training_basics/training_basics_explained.html): one update per batch, watched on a loss bowl
 * [CNN filters](https://rahulg-infiswift.github.io/neural-net-architectures/02_cnn/cnn_explained.html): a 3×3 filter sliding over an image, and why weight sharing generalises
 * [RNN weights](https://rahulg-infiswift.github.io/neural-net-architectures/03_rnn/rnn_weights_explained.html): the FFN you know plus one extra weight matrix, stepped through time
+* [Transformer attention](https://rahulg-infiswift.github.io/neural-net-architectures/04_transformer/transformer_explained.html): queries, keys and values on a 4-word sentence, and a trained model's real attention maps
 
 ## Setup
 

@@ -74,6 +74,16 @@ It reaches 100% on 1,000 sequences it has never seen (there are 10⁸ possible o
 
 They are the architecture behind almost all large language models and most modern vision and speech models, because they train in parallel on huge datasets and handle long-range dependencies well. The T² cost of attention is their main limit, and a lot of current research is about reducing it.
 
+## Visual explainer
+
+**[Open the interactive page](https://rahulg-infiswift.github.io/neural-net-architectures/04_transformer/transformer_explained.html)** (hosted on GitHub Pages). The source is [`transformer_explained.html`](transformer_explained.html); to use it offline, open that file in a browser. It covers:
+
+* attention on "the cat sat it": click a word to see who it listens to, with the query, the scores, the softmax and the weighted sum written out; sliders change how hard a word looks, and a switch turns on the causal mask
+* order blindness: reverse the sentence and every word's output stays the same until positional encoding is added
+* path length: an RNN chain vs one attention hop, with the T vs T² cost and the measured results from `transformer_vs_lstm.py`
+* one block (attention, MLP, residuals, LayerNorm) and multi-head splitting
+* the real attention maps of the trained digit-reversal model, all 8 heads, with the copying diagonal
+
 ## Run order
 
 | # | File | What you will see |

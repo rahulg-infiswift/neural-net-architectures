@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformer Attention Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, calm and precise, like a good textbook figure (same series as the training, CNN and RNN pages)
+   IDEA a room where every word can call out a question and every other word answers: the lines are who listens to whom
+   PICTURE the 4 words twice, askers below and answerers above, with lines as thick as the attention weight; then the trained model's real attention maps
+   COLOUR white ground, ink; emerald = attention (how much a word listens); blue/orange only for the sign of numbers
+   TYPE Schibsted Grotesk 800 titles + Schibsted Grotesk text, JetBrains Mono for numbers
+   LAYOUT emerald title band; lines picture + matrix side by side, calc + controls beneath; order, path length, block, trained maps, mix-ups */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111412,#e6f2ec);--mute:light-dark(#545c58,#9db3a8);
+--rule:light-dark(#dfe4e1,#1d3329);--panel:light-dark(#f6f8f7,#0a2018);
+--acc:light-dark(#00875a,#2fd197);--accbg:light-dark(#d5f3e6,#0d3a29);
+--pos:light-dark(#2f6fd6,#6fa3ff);--neg:light-dark(#e07b00,#ffa64d);
+--band:light-dark(#00a86b,#0b3a27);--bandink:light-dark(#04140d,#e6f2ec)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:12px}
+h3{font-size:19px;letter-spacing:-.01em;margin-bottom:8px}
+p{margin:0 0 12px;max-width:70ch}
+.top{background:var(--band);color:var(--bandink)}
+.top p{font-size:18px;margin-top:14px;max-width:64ch}
+.card{border:1px solid var(--rule);border-radius:14px;padding:18px;background:var(--bg)}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;margin-top:18px}
+.note{font-size:14px;color:var(--mute)}
+code{font:13.5px "JetBrains Mono",monospace}
+.acc{color:var(--acc);font-weight:700}
+svg{display:block;width:100%;height:auto}
+svg text{font:14px "Schibsted Grotesk",sans-serif;fill:var(--ink)}
+svg .sm{font:600 11.5px "JetBrains Mono",monospace;fill:var(--mute)}
+svg .w{font:700 13px "JetBrains Mono",monospace;fill:var(--acc)}
+svg .cap{font-size:12.5px;fill:var(--mute)}
+svg .chip{cursor:pointer}
+/* attention matrix */
+.am{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:3px;font:600 14px "JetBrains Mono",monospace}
+.am>*{padding:10px 4px;border-radius:6px;text-align:center}
+.am .h{font:13px "Schibsted Grotesk",sans-serif;color:var(--mute);padding:4px}
+.am .rh{text-align:right;padding-right:8px;cursor:pointer}
+.am .c{cursor:pointer;background:var(--panel)}
+.am .c.sel{outline:2px solid var(--acc);outline-offset:-1px}
+.am .c.mk{background:repeating-linear-gradient(135deg,var(--panel) 0 5px,var(--rule) 5px 7px);color:var(--mute)}
+/* calc */
+.mt{border-collapse:collapse;width:100%;font:13.5px "JetBrains Mono",monospace}
+.mt th{font:12.5px "Schibsted Grotesk",sans-serif;color:var(--mute);text-align:right;padding:4px 8px;border-bottom:1px solid var(--rule)}
+.mt td{text-align:right;padding:5px 8px;white-space:nowrap;border-bottom:1px solid var(--rule)}
+.mt th:first-child,.mt td:first-child{text-align:left}
+.mt tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)}
+.vec{font:14px "JetBrains Mono",monospace;overflow-wrap:anywhere}
+.big{font:700 18px "Schibsted Grotesk",sans-serif;margin:12px 0 0}
+/* controls */
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:600 16px "Schibsted Grotesk",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button:hover{opacity:.85}
+button:focus-visible,input:focus-visible,svg .chip:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+label,.lab{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
+.mats{display:flex;flex-wrap:wrap;gap:22px;margin-top:4px}
+.wt{border-collapse:separate;border-spacing:3px;font:13.5px "JetBrains Mono",monospace}
+.wt td{padding:4px 9px;border-radius:6px;text-align:right}
+.wt th{font:12.5px "Schibsted Grotesk",sans-serif;color:var(--mute);padding:2px 6px;text-align:right;white-space:nowrap}
+/* order section */
+.ot{border-collapse:collapse;width:100%;font-size:15px}
+.ot th,.ot td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left}
+.ot th{font-size:13px;color:var(--mute);font-weight:500}
+.ot td.v{font:14px "JetBrains Mono",monospace;white-space:nowrap}
+.ot td.v span{display:inline-block;min-width:54px;padding:3px 6px;border-radius:5px;text-align:right;margin-right:3px}
+.status{font-weight:700;margin-top:12px}
+.bad{color:var(--neg)}
+/* path section */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:10px}
+.kpi{border-top:2px solid var(--ink);padding-top:6px}
+.kpi b{display:block;font:700 clamp(22px,3vw,30px) "JetBrains Mono",monospace;letter-spacing:-.02em}
+.kpi span{font-size:14px;color:var(--mute)}
+table.t{border-collapse:collapse;width:100%;font-size:15px}
+table.t th,table.t td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+table.t th{font-weight:700;border-bottom:2px solid var(--ink)}
+table.t th.n{text-align:right}table.t td.n{text-align:right;font-family:"JetBrains Mono",monospace;font-size:14px;white-space:nowrap}
+/* block section */
+.heads{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px;margin:8px 0}
+.heads i{height:22px;border-radius:3px}
+/* trained maps */
+.tm{display:grid;grid-template-columns:auto repeat(16,minmax(22px,1fr));gap:2px;font:600 12px "JetBrains Mono",monospace;min-width:470px}
+.tm>*{aspect-ratio:1;display:grid;place-items:center;border-radius:3px}
+.tm .h{aspect-ratio:auto;color:var(--mute);padding:2px 4px}
+.tm .c{cursor:pointer}
+.tm .row{outline:2px solid var(--acc);outline-offset:-1px}
+.tm .ans{color:var(--acc)}
+ol.conf{padding-left:22px;max-width:76ch}
+ol.conf li{margin-bottom:10px}
+.links a{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+@media(max-width:900px){.grid2,.trio{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.duo{grid-template-columns:minmax(0,1fr)}#lines text{font-size:26px}#lines .sm{font-size:19px}#lines .w{font-size:24px}#path .cap{font-size:28px}#path .sm{font-size:20px}.ot th,.ot td{padding:8px 4px}.ot td.v span{min-width:40px;padding:2px 3px;margin-right:1px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+table.t{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}table.t.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}table.t.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;overflow-wrap:anywhere;color:var(--mute);font-size:13px;font-family:"Schibsted Grotesk",sans-serif}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>In a transformer, every word looks at every other word and takes what it needs</h1>
+<p>No hidden state is passed along, as in an RNN. Instead, each word asks a question (<b>query</b>), every word holds up a label (<b>key</b>), and the asking word takes a weighted average of the others' contents (<b>values</b>), weighted by how well the labels match its question. That is <b>attention</b>.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>Ask a question of every word</h2>
+<p>These are the sentence and hand-set weights from <code>attention_step_by_step.py</code>. Each word is 3 numbers: <b>[is noun, is verb, is pronoun]</b>. The pronoun "it" is set up to look for a noun. Click a word on the bottom row to see who it listens to. Line thickness is the attention weight.</p>
+
+<div class="grid2" style="margin-top:8px">
+  <div class="card"><p class="note" style="margin:0 0 4px">Top row: the words being <b>looked at</b> (their keys and values), with their 3 numbers above. Bottom row: the word <b>asking</b> (its query).</p><svg id="lines" viewBox="0 0 600 310" role="img" aria-label="The four words twice. Lines from the selected asking word on the bottom row to every word on the top row, as thick as the attention weight."></svg></div>
+  <div class="card">
+    <h3>All the weights at once</h3>
+    <p class="note">The attention matrix <code>A = softmax(Q Kᵀ / √d)</code>. Row = the word asking, column = the word looked at. Each row adds up to 100%. Click a row.</p>
+    <div class="am" id="am"></div>
+    <p class="note" style="margin:10px 0 0">Darker green = more attention. <span id="mknote"></span></p>
+  </div>
+</div>
+
+<div class="grid2">
+  <div class="card" id="calc" aria-live="polite"></div>
+  <div class="card">
+    <label for="sp">How strongly "it" looks for a noun: <b id="spv">4</b></label>
+    <input id="sp" type="range" min="0" max="10" step="0.5" value="4">
+    <label for="sv">How strongly "sat" looks for a noun: <b id="svv">2</b></label>
+    <input id="sv" type="range" min="0" max="10" step="0.5" value="2">
+    <span class="lab" style="margin-top:6px">Causal mask (a word may not look at later words)</span>
+    <div class="ctrl" id="msel"><button data-m="0" aria-pressed="true">Off: see everything</button><button data-m="1" aria-pressed="false">On: GPT-style</button></div>
+    <span class="lab">The weights (rows = input feature, columns = query feature). Shading: blue positive, orange negative.</span>
+    <div class="mats" id="mats"></div>
+    <p class="note" style="margin:8px 0 0">W<sub>k</sub> and W<sub>v</sub> are set to the identity here, so a word's key and value are just its own 3 numbers. In a trained model, all three matrices are learned.</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<div class="duo">
+  <div class="card">
+    <h3>Query, key, value: a library search</h3>
+    <ul class="conf" style="padding-left:20px;margin:6px 0 0">
+      <li><b>Query</b> <code>q = x · W<sub>q</sub></code>: what you type into the search box. "it" types "noun".</li>
+      <li><b>Key</b> <code>k = x · W<sub>k</sub></code>: the label on each book's spine. "cat" is labelled "noun".</li>
+      <li><b>Value</b> <code>v = x · W<sub>v</sub></code>: what is inside the book. The asking word gets a blend of the values, mostly from the books whose labels matched.</li>
+    </ul>
+    <p class="note" style="margin:0">Key and value are separate so that what a word is <i>found by</i> can differ from what it <i>hands over</i>.</p>
+  </div>
+  <div class="card">
+    <h3>Why divide by √d, and why softmax?</h3>
+    <p>A dot product of two d-number vectors grows with d. Large scores push softmax to put ~100% on one word, and then its gradient is almost zero, so it stops learning. Dividing by √d keeps the scores in a workable range.</p>
+    <p style="margin:0">Softmax turns any scores into positive weights that add up to 1, so the output is a true weighted average. Push the slider for "it" to 10 and watch it go from 77% to almost 100% on "cat".</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Attention sees a set of words, not a sequence</h2>
+<p>Nothing in the attention formula says which word comes first. Reverse the sentence and every word gets <b>exactly the same output</b>, just at a different place. "dog bites man" would equal "man bites dog". The fix is to add a <b>positional encoding</b> to each word's numbers before attention, so the same word at a different position looks different.</p>
+<div class="grid2" style="margin-top:8px">
+  <div class="card"><div class="scroll"><table class="ot" id="ot"></table></div><div class="status" id="ost" aria-live="polite"></div></div>
+  <div class="card">
+    <span class="lab">Word order</span>
+    <div class="ctrl" id="osel"><button data-o="0" aria-pressed="true">the cat sat it</button><button data-o="1" aria-pressed="false">it sat cat the</button></div>
+    <span class="lab">Positional encoding</span>
+    <div class="ctrl" id="psel"><button data-p="0" aria-pressed="true">Off</button><button data-p="1" aria-pressed="false">Add sine waves</button></div>
+    <p class="note" style="margin:0">The sine-wave encoding is the one from the 2017 paper "Attention Is All You Need" (position 0 = [0, 1, 0], position 1 = [0.84, 0.54, 0], …). <code>transformer_pytorch.py</code> learns its position vectors instead, with <code>nn.Embedding</code>. An RNN never needs this, because it reads the words in order.</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>Why it handles long gaps: every pair of words is one step apart</h2>
+<p>For the first word to affect the last one, an RNN must carry it through every step in between, and the gradient fades on the way back. Attention connects the last word to the first one directly.</p>
+<div class="card">
+  <label for="gap">Sequence length T: <b id="gapv">20</b></label>
+  <input id="gap" type="range" min="5" max="100" step="1" value="20">
+  <svg id="path" viewBox="0 0 900 190" role="img" aria-label="Top: an RNN chain where information passes through every step. Bottom: attention, where the last position connects to the first in one hop."></svg>
+  <div class="kpis">
+    <div class="kpi"><b id="k1">19</b><span>steps from first to last, RNN</span></div>
+    <div class="kpi"><b>1</b><span>step from first to last, attention</span></div>
+    <div class="kpi"><b id="k3">20</b><span>cell updates per sequence, RNN (grows like T)</span></div>
+    <div class="kpi"><b id="k4">400</b><span>pairs scored per attention layer (grows like T²)</span></div>
+  </div>
+</div>
+<h3 style="margin-top:24px">Measured: "remember the first value" (<code>transformer_vs_lstm.py</code>)</h3>
+<p class="note">The signal is only at position 1; the answer is read from the last position. Accuracy per seed; 50% is guessing.</p>
+<div class="scroll"><table class="t stack">
+<thead><tr><th class="n">Gap</th><th class="n">RNN</th><th class="n">LSTM</th><th class="n">Transformer</th></tr></thead>
+<tbody>
+<tr><td class="n">20</td><td class="n">100% 100% 100%</td><td class="n">100% 100% 100%</td><td class="n">100% 100% 100%</td></tr>
+<tr><td class="n">50</td><td class="n">50% 100% 51%</td><td class="n">100% 100% 100%</td><td class="n">100% 100% 100%</td></tr>
+<tr><td class="n">100</td><td class="n">52% 25% 51%</td><td class="n">100% 50% 100%</td><td class="n">100% 100% 100%</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>One transformer block</h2>
+<p>Attention is half of a block. The other half is the MLP from <code>01_feedforward</code>, applied to each word separately. Each half is wrapped in "add the input back" (a residual connection) and a LayerNorm. A model is a stack of these blocks.</p>
+<div class="card"><div class="scroll"><svg viewBox="0 0 1000 170" style="min-width:720px" role="img" aria-label="Block diagram: x, LayerNorm, multi-head attention, add, LayerNorm, MLP, add, output. Two residual arrows skip over each half.">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ink)"/></marker></defs>
+  <g fill="none" stroke="var(--ink)" stroke-width="1.6">
+    <path d="M40,110H80" marker-end="url(#ar)"/><path d="M200,110H232" marker-end="url(#ar)"/><path d="M420,110H452" marker-end="url(#ar)"/>
+    <path d="M492,110H524" marker-end="url(#ar)"/><path d="M644,110H676" marker-end="url(#ar)"/><path d="M836,110H868" marker-end="url(#ar)"/><path d="M908,110H960" marker-end="url(#ar)"/>
+    <path d="M60,110V40H472V88" stroke-dasharray="5 4" marker-end="url(#ar)"/><path d="M508,110V40H888V88" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+  </g>
+  <text x="14" y="115">x</text><text x="966" y="115">out</text>
+  <rect x="80" y="86" width="120" height="48" rx="10" fill="var(--panel)" stroke="var(--rule)"/><text x="140" y="115" text-anchor="middle">LayerNorm</text>
+  <rect x="232" y="80" width="188" height="60" rx="10" fill="var(--accbg)" stroke="var(--acc)" stroke-width="2"/><text x="326" y="106" text-anchor="middle" style="font-weight:700">Multi-head attention</text><text x="326" y="126" text-anchor="middle" class="cap">words exchange information</text>
+  <circle cx="472" cy="110" r="20" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/><text x="472" y="116" text-anchor="middle" style="font-size:20px">+</text>
+  <rect x="524" y="86" width="120" height="48" rx="10" fill="var(--panel)" stroke="var(--rule)"/><text x="584" y="115" text-anchor="middle">LayerNorm</text>
+  <rect x="676" y="80" width="160" height="60" rx="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="756" y="106" text-anchor="middle" style="font-weight:700">MLP (from 01)</text><text x="756" y="126" text-anchor="middle" class="cap">each word on its own</text>
+  <circle cx="888" cy="110" r="20" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/><text x="888" y="116" text-anchor="middle" style="font-size:20px">+</text>
+  <text x="266" y="32" class="cap">residual: add the input back</text><text x="640" y="32" class="cap">residual</text>
+</svg></div>
+<p class="note" style="margin:6px 0 0">This is the "pre-norm" order used in <code>transformer_pytorch.py</code> and most modern models. The original 2017 design (and <code>nn.TransformerEncoderLayer</code> by default) puts each LayerNorm after the +.</p></div>
+
+<div class="trio" style="margin-top:20px">
+  <div class="card"><h3>Multiple heads</h3><p>The width is split into heads, each with its own small W<sub>q</sub>, W<sub>k</sub>, W<sub>v</sub> and its own attention map. One head can track "which noun", another "the previous word". Here, width 16 → 4 heads of 4:</p>
+    <div class="heads" id="heads"></div><p class="note" style="margin:0">The heads' outputs are placed side by side again and mixed by one more matrix, W<sub>o</sub>.</p></div>
+  <div class="card"><h3>Residual connections</h3><p>Each half adds its result to its input (<code>x + attention(x)</code>), so it only has to learn a <i>change</i>. Gradients also get a straight path back through the +. This is what lets models stack dozens of blocks.</p></div>
+  <div class="card"><h3>Checked in code</h3><p><code>transformer_numpy.py</code> writes one block by hand in NumPy, copies the weights out of PyTorch's <code>nn.TransformerEncoderLayer</code>, and gets the same output to within 3×10⁻⁷, with and without the causal mask. One block there: <b>2,224 weights</b>, the same for 5 words or 5,000.</p></div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>What a trained model actually learned</h2>
+<p><code>transformer_pytorch.py</code> trains a 2-block, 4-head model to reverse 8 digits. It reads <code>3 1 4 1 5 9 2 6 |</code> and then writes <code>6 2 9 5 1 4 1 3</code> one digit at a time. These are its <b>real attention weights</b> for that example. Pick a head, then click a row.</p>
+<div class="grid2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)">
+  <div class="card"><div class="scroll"><div class="tm" id="tm"></div></div>
+    <p class="note" style="margin:8px 0 0">Rows: the token being read (asking). Columns: the token looked at. The upper triangle is masked. <span class="acc">Green</span> rows are where the model writes the answer.</p></div>
+  <div class="card">
+    <span class="lab">Block and head</span>
+    <div class="ctrl" id="hsel"></div>
+    <div id="tinfo" aria-live="polite"></div>
+  </div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Things that are easy to mix up</h2>
+<ol class="conf">
+<li><b>W<sub>q</sub>, W<sub>k</sub>, W<sub>v</sub> are learned.</b> The "looks for a noun" weights on this page are hand-set so the numbers are readable. In a real model, nobody decides what a head looks for; training does.</li>
+<li><b>Training is parallel, generating is not.</b> In training, all positions are predicted at once (the causal mask stops each one from seeing its own answer). When generating, the model writes one token, appends it, and runs again, as <code>generate()</code> in <code>transformer_pytorch.py</code> does.</li>
+<li><b>Causal mask or not.</b> With the mask, the model can generate text (GPT-style, a "decoder"). Without it, every word sees the whole sentence, which is better for understanding a given text (BERT-style, an "encoder").</li>
+<li><b>Attention mixes, the MLP computes.</b> The output of attention is only a weighted average of values. New features come from the per-word MLP, and most of a transformer's weights are in its MLPs.</li>
+<li><b>The cost grows with T².</b> Every word scores every other word, so doubling the length quadruples the attention work. That is the main limit on how much text a model can read at once.</li>
+<li><b>Batches look like an RNN's.</b> A batch is still <code>(B, T, d)</code>, shuffled along B and never along T, as in <code>00_training_basics</code>. What changes is that all T positions are computed at the same time.</li>
+</ol>
+<p class="links" style="margin-top:18px">In the repo: <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/04_transformer/attention_step_by_step.py">attention_step_by_step.py</a> · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/04_transformer/transformer_numpy.py">transformer_numpy.py</a> · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/04_transformer/transformer_pytorch.py">transformer_pytorch.py</a> · <a href="https://github.com/rahulg-infiswift/neural-net-architectures/blob/main/04_transformer/transformer_vs_lstm.py">transformer_vs_lstm.py</a>. Other explainers: <a href="https://rahulg-infiswift.github.io/neural-net-architectures/00_training_basics/training_basics_explained.html">batches, steps and epochs</a> · <a href="https://rahulg-infiswift.github.io/neural-net-architectures/02_cnn/cnn_explained.html">CNN filters</a> · <a href="https://rahulg-infiswift.github.io/neural-net-architectures/03_rnn/rnn_weights_explained.html">RNN weights</a>.</p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const f2=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
+const pct=v=>Math.round(v*100)+'%';
+const tint=(v,m=1)=>{const p=Math.round(Math.min(1,Math.abs(v)/m)*55);return Math.abs(v)<1e-9?'':`background:color-mix(in srgb,var(${v>0?'--pos':'--neg'}) ${p}%,var(--bg))`};
+const att=w=>`background:color-mix(in srgb,var(--acc) ${Math.round(w*85)}%,var(--bg));color:${w>0.55?'var(--bg)':'var(--ink)'}`;
+
+// ---- the sentence and the maths, as in attention_step_by_step.py ----
+const W=['the','cat','sat','it'],FEAT=['noun','verb','pronoun'];
+const X=[[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
+let sp=4,sv=2,causal=false,sel=3;
+const Wq=()=>[[0,0,0],[sv,0,0],[sp,0,0]];
+const mul=(x,M)=>M[0].map((_,j)=>x.reduce((s,xf,f)=>s+xf*M[f][j],0));
+const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const softmax=r=>{const m=Math.max(...r);const e=r.map(v=>v===-Infinity?0:Math.exp(v-m));const s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s)};
+function attend(Z,mask){ // K = V = Z (identity W_k, W_v)
+  const Q=Z.map(z=>mul(z,Wq())),R=Q.map(q=>Z.map(k=>dot(q,k)));
+  const S=R.map((r,i)=>r.map((v,j)=>mask&&j>i?-Infinity:v/Math.sqrt(3)));
+  const A=S.map(softmax),O=A.map(a=>Z[0].map((_,f)=>a.reduce((s,w,j)=>s+w*Z[j][f],0)));
+  return{Q,R,S,A,O};
+}
+
+function drawMain(){
+  const r=attend(X,causal),A=r.A[sel],xs=i=>75+i*150;
+  let s='';
+  W.forEach((_,j)=>{const masked=causal&&j>sel,w=A[j];
+    s+=masked?`<line x1="${xs(sel)}" y1="252" x2="${xs(j)}" y2="78" stroke="var(--mute)" stroke-dasharray="4 5" stroke-width="1.5"/>`
+      :`<line x1="${xs(sel)}" y1="252" x2="${xs(j)}" y2="78" stroke="var(--acc)" stroke-width="${1+16*w}" stroke-linecap="round" opacity="${0.3+0.7*w}"/>`;
+    s+=`<text x="${xs(j)}" y="104" text-anchor="middle" class="${masked?'sm':'w'}">${masked?'masked':pct(w)}</text>`});
+  W.forEach((w,j)=>{s+=`<rect x="${xs(j)-52}" y="34" width="104" height="44" rx="10" fill="var(--panel)" stroke="var(--rule)"/><text x="${xs(j)}" y="62" text-anchor="middle" style="font-weight:700">${w}</text><text x="${xs(j)}" y="22" text-anchor="middle" class="sm">[${X[j].join(', ')}]</text>`});
+  W.forEach((w,i)=>{const on=i===sel;
+    s+=`<g class="chip" data-i="${i}" tabindex="0" role="button" aria-label="Select ${w}" aria-pressed="${on}"><rect x="${xs(i)-52}" y="252" width="104" height="44" rx="10" fill="${on?'var(--acc)':'var(--bg)'}" stroke="${on?'var(--acc)':'var(--ink)'}" stroke-width="1.5"/><text x="${xs(i)}" y="280" text-anchor="middle" style="font-weight:700;fill:${on?'var(--bg)':'var(--ink)'}">${w}</text></g>`});
+  $('lines').innerHTML=s;
+  // matrix
+  $('am').innerHTML=`<div class="h"></div>`+W.map(w=>`<div class="h">${w}</div>`).join('')+
+    r.A.map((row,i)=>`<div class="h rh" data-i="${i}">${i===sel?'<b style="color:var(--acc)">'+W[i]+'</b>':W[i]}</div>`+row.map((v,j)=>causal&&j>i?`<div class="c mk ${i===sel?'sel':''}" data-i="${i}">–</div>`:`<div class="c ${i===sel?'sel':''}" data-i="${i}" style="${att(v)}">${pct(v)}</div>`).join('')).join('');
+  $('mknote').textContent=causal?'Hatched cells are masked: a word may not look ahead.':'';
+  // calc
+  const q=r.Q[sel],top=A.indexOf(Math.max(...A)),o=r.O[sel];
+  $('calc').innerHTML=`<h3>What "${W[sel]}" computes</h3>
+  <p class="vec" style="margin-bottom:10px">x = [${X[sel].join(', ')}] &nbsp;→&nbsp; q = x · W<sub>q</sub> = [${q.map(f2).join(', ')}]</p>
+  <div class="scroll"><table class="mt"><thead><tr><th>word</th><th>key k</th><th>q · k</th><th>÷ √3</th><th>softmax weight</th><th>weight × value</th></tr></thead><tbody>
+  ${W.map((w,j)=>{const m=causal&&j>sel;return `<tr><td>${w}</td><td>[${X[j].join(', ')}]</td><td>${m?'–':f2(r.R[sel][j])}</td><td>${m?'masked':f2(r.S[sel][j])}</td><td style="${m?'':att(A[j])}">${m?'0%':pct(A[j])}</td><td>[${X[j].map(v=>f2(A[j]*v)).join(', ')}]</td></tr>`}).join('')}
+  <tr class="tot"><td colspan="4">output = sum of the last column</td><td>100%</td><td>[${o.map(f2).join(', ')}]</td></tr></tbody></table></div>
+  <p class="big">${q.every(v=>v===0)?`"${W[sel]}" asks nothing (its query is all zeros), so every visible score is equal and its attention spreads evenly.`:`"${W[sel]}" puts ${pct(A[top])} of its attention on "${W[top]}", so its output is mostly "${W[top]}"'s features: ${FEAT.map((n,f)=>n+' '+f2(o[f])).join(', ')}.`}</p>`;
+  // weights shown
+  const M=Wq();
+  $('mats').innerHTML=`<div><div class="lab" style="font-weight:700;color:var(--ink)">W<sub>q</sub> (3×3)</div><table class="wt"><tr><th></th>${['q₁','q₂','q₃'].map(h=>`<th>${h}</th>`).join('')}</tr>${M.map((row,f)=>`<tr><th>${FEAT[f]}</th>${row.map(v=>`<td style="${tint(v,10)}">${f2(v)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  document.querySelectorAll('#msel button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.m==='1')===causal));
+  drawOrder();
+}
+const pick=e=>{const t=e.target.closest('[data-i]');if(t){sel=+t.dataset.i;drawMain()}};
+$('lines').addEventListener('click',pick);$('am').addEventListener('click',pick);
+$('lines').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e)}});
+$('sp').oninput=e=>{sp=+e.target.value;$('spv').textContent=sp;drawMain()};
+$('sv').oninput=e=>{sv=+e.target.value;$('svv').textContent=sv;drawMain()};
+$('msel').onclick=e=>{const m=e.target.dataset.m;if(m){causal=m==='1';drawMain()}};
+
+// ---- order section ----
+let rev=false,pe=false;
+const P=[0,1,2,3].map(p=>[0,1,2].map(i=>{const a=p/Math.pow(10000,2*Math.floor(i/2)/3);return i%2===0?Math.sin(a):Math.cos(a)}));
+function drawOrder(){
+  const order=rev?[3,2,1,0]:[0,1,2,3];
+  const add=(Z)=>pe?Z.map((z,p)=>z.map((v,f)=>v+P[p][f])):Z;
+  const base=attend(add(X),false).O,cur=attend(add(order.map(i=>X[i])),false).O;
+  let same=true;
+  const rows=order.map((wi,p)=>{const o=cur[p],b=base[wi],eq=o.every((v,f)=>Math.abs(v-b[f])<1e-9);if(!eq)same=false;
+    return `<tr><td class="v">${p}</td><td><b>${W[wi]}</b></td><td class="v">${o.map(v=>`<span style="${tint(v,1.5)}">${f2(v)}</span>`).join('')}</td><td>${rev?(eq?'same':'<span class="bad">changed</span>'):'—'}</td></tr>`}).join('');
+  $('ot').innerHTML=`<thead><tr><th>pos</th><th>word</th><th>output [noun, verb, pronoun]</th><th>vs. original</th></tr></thead><tbody>${rows}</tbody>`;
+  $('ost').innerHTML=!rev?(pe?'Positions added. Now reverse the order.':'Now reverse the order.'):same?'Every word gets exactly the same output as before. Attention cannot tell the two orders apart.':'<span class="bad">The outputs changed: with positions added, the same word in a different place is treated differently.</span> Order now matters.';
+  document.querySelectorAll('#osel button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.o==='1')===rev));
+  document.querySelectorAll('#psel button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.p==='1')===pe));
+}
+$('osel').onclick=e=>{const o=e.target.dataset.o;if(o){rev=o==='1';drawOrder()}};
+$('psel').onclick=e=>{const p=e.target.dataset.p;if(p){pe=p==='1';drawOrder()}};
+
+// ---- path length ----
+function drawPath(){
+  const T=+$('gap').value;$('gapv').textContent=T;
+  $('k1').textContent=T-1;$('k3').textContent=T;$('k4').textContent=(T*T).toLocaleString('en-US');
+  const n=Math.min(T,14),gapAt=T>14?7:-1,x=k=>60+k*(780/(n-1));
+  const lab=k=>gapAt>=0&&k>=gapAt?T-(n-k)+1:k+1;
+  let s=`<text x="10" y="24" class="cap">RNN: information passes through every step</text><text x="10" y="114" class="cap">Attention: the last position reads the first one directly</text>`;
+  for(let k=0;k<n;k++){
+    if(k<n-1)s+=gapAt>=0&&k===gapAt-1?`<text x="${(x(k)+x(k+1))/2}" y="64" text-anchor="middle" style="font-weight:700">…</text>`:`<line x1="${x(k)+11}" y1="58" x2="${x(k+1)-13}" y2="58" stroke="var(--neg)" stroke-width="2" marker-end="url(#ar2)"/>`;
+    s+=`<circle cx="${x(k)}" cy="58" r="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="${x(k)}" y="88" text-anchor="middle" class="sm">${lab(k)}</text>`;
+    s+=`<circle cx="${x(k)}" cy="160" r="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>`;
+    if(k<n-1)s+=`<path d="M${x(n-1)},150 Q${(x(k)+x(n-1))/2},${150-(x(n-1)-x(k))*0.09} ${x(k)},150" fill="none" stroke="var(--acc)" stroke-width="${k===0?3:1}" opacity="${k===0?1:.3}"/>`;
+  }
+  $('path').innerHTML=`<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--neg)"/></marker></defs>`+s;
+}
+$('gap').oninput=drawPath;
+
+// ---- heads strip ----
+$('heads').innerHTML=Array.from({length:16},(_,k)=>`<i style="background:color-mix(in srgb,var(--acc) ${[85,60,38,18][k>>2]}%,var(--bg))"></i>`).join('');
+
+// ---- trained maps (exported from transformer_pytorch.py) ----
+const TR={"labels":["3","1","4","1","5","9","2","6","|","6","2","9","5","1","4","1"],"maps":[[[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.47,0.53,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.12,0.12,0.76,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.23,0.2,0.35,0.22,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.19,0.13,0.07,0.17,0.44,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.15,0.16,0.26,0.11,0.12,0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.4,0.25,0.09,0.13,0.06,0.02,0.05,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.07,0.16,0.08,0.07,0.1,0.14,0.12,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.07,0.0,0.03,0.0,0.0,0.01,0.84,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.14,0.03,0.03,0.04,0.11,0.15,0.29,0.03,0.14,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.01,0.0,0.0,0.95,0.02,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.02,0.07,0.04,0.59,0.01,0.06,0.03,0.03,0.01,0.03,0.09,0.0,0.0,0.0,0.0],[0.04,0.06,0.03,0.05,0.09,0.12,0.04,0.02,0.18,0.05,0.09,0.01,0.2,0.0,0.0,0.0],[0.02,0.0,0.91,0.01,0.01,0.01,0.01,0.0,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.0],[0.08,0.44,0.12,0.02,0.03,0.08,0.02,0.07,0.01,0.03,0.01,0.05,0.03,0.01,0.02,0.0],[0.76,0.01,0.07,0.06,0.01,0.0,0.01,0.0,0.0,0.0,0.01,0.02,0.0,0.02,0.01,0.02]],[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.22,0.78,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.02,0.35,0.63,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.05,0.49,0.3,0.16,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.33,0.08,0.28,0.2,0.11,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.31,0.07,0.14,0.06,0.07,0.35,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.21,0.11,0.32,0.01,0.09,0.15,0.1,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.09,0.08,0.09,0.04,0.38,0.13,0.16,0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.01,0.01,0.0,0.0,0.0,0.01,0.91,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.01,0.01,0.01,0.0,0.02,0.92,0.01,0.02,0.01,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.02,0.07,0.0,0.01,0.75,0.06,0.01,0.02,0.05,0.01,0.0,0.0,0.0,0.0,0.0],[0.0,0.01,0.02,0.0,0.85,0.02,0.01,0.0,0.05,0.01,0.01,0.01,0.0,0.0,0.0,0.0],[0.03,0.01,0.01,0.92,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.02,0.89,0.04,0.01,0.0,0.01,0.01,0.01,0.0,0.0,0.0,0.0,0.01,0.0,0.0],[0.0,0.82,0.04,0.01,0.02,0.06,0.01,0.0,0.0,0.01,0.01,0.01,0.02,0.01,0.0,0.0],[0.94,0.0,0.0,0.03,0.0,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.01,0.0]],[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.12,0.88,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.38,0.26,0.36,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.08,0.04,0.1,0.78,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.22,0.04,0.33,0.08,0.33,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.25,0.1,0.03,0.01,0.11,0.51,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.25,0.24,0.06,0.02,0.04,0.14,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.07,0.01,0.05,0.01,0.09,0.15,0.59,0.02,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.01,0.98,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.02,0.97,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.0,0.02,0.0,0.0,0.75,0.14,0.02,0.02,0.03,0.01,0.0,0.0,0.0,0.0,0.0],[0.02,0.01,0.01,0.01,0.87,0.01,0.0,0.0,0.01,0.01,0.01,0.04,0.0,0.0,0.0,0.0],[0.02,0.01,0.01,0.91,0.0,0.0,0.0,0.0,0.0,0.0,0.02,0.0,0.01,0.0,0.0,0.0],[0.01,0.03,0.56,0.1,0.05,0.03,0.01,0.0,0.03,0.02,0.06,0.02,0.02,0.05,0.0,0.0],[0.02,0.77,0.04,0.02,0.01,0.02,0.02,0.0,0.01,0.01,0.02,0.02,0.01,0.02,0.01,0.0],[0.73,0.0,0.02,0.06,0.06,0.01,0.01,0.01,0.0,0.01,0.0,0.01,0.01,0.02,0.04,0.02]],[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.58,0.42,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.18,0.4,0.41,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.32,0.24,0.15,0.29,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.07,0.16,0.35,0.21,0.22,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.26,0.03,0.17,0.05,0.09,0.39,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.28,0.46,0.1,0.04,0.04,0.03,0.05,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.13,0.11,0.09,0.09,0.14,0.14,0.14,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.11,0.06,0.01,0.0,0.01,0.02,0.05,0.74,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.03,0.03,0.03,0.02,0.15,0.57,0.07,0.03,0.04,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.01,0.0,0.0,0.95,0.02,0.0,0.0,0.01,0.01,0.0,0.0,0.0,0.0,0.0],[0.02,0.01,0.02,0.01,0.83,0.0,0.01,0.02,0.02,0.02,0.02,0.02,0.0,0.0,0.0,0.0],[0.0,0.01,0.01,0.89,0.0,0.01,0.02,0.0,0.01,0.0,0.01,0.01,0.01,0.0,0.0,0.0],[0.02,0.0,0.85,0.06,0.01,0.0,0.01,0.0,0.01,0.0,0.01,0.0,0.0,0.01,0.0,0.0],[0.0,0.73,0.04,0.01,0.0,0.08,0.03,0.01,0.02,0.01,0.03,0.01,0.01,0.01,0.0,0.0],[0.85,0.0,0.04,0.05,0.01,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.01,0.01]]],[[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.94,0.06,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.33,0.55,0.11,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.35,0.29,0.24,0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.36,0.22,0.23,0.13,0.06,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.24,0.04,0.07,0.22,0.1,0.33,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.83,0.08,0.03,0.01,0.04,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.01,0.02,0.02,0.47,0.11,0.11,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.09,0.0,0.01,0.01,0.02,0.01,0.84,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.01,0.0,0.0,0.02,0.97,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.02,0.06,0.0,0.01,0.6,0.22,0.03,0.02,0.01,0.02,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.01,0.01,0.89,0.0,0.0,0.02,0.0,0.01,0.0,0.01,0.01,0.0,0.0,0.0,0.0],[0.03,0.0,0.95,0.0,0.01,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.96,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.01,0.0,0.0,0.0],[0.98,0.0,0.01,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]],[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.96,0.04,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.52,0.35,0.13,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.15,0.78,0.07,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.05,0.01,0.01,0.8,0.13,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.1,0.01,0.22,0.23,0.4,0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.03,0.93,0.02,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.01,0.01,0.0,0.07,0.22,0.68,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.02,0.07,0.01,0.08,0.0,0.01,0.0,0.79,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.01,0.0,0.0,0.0,0.98,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.98,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.98,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.56,0.07,0.05,0.16,0.0,0.0,0.0,0.03,0.02,0.01,0.01,0.03,0.0,0.02,0.02,0.01]],[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.82,0.18,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.45,0.27,0.28,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.42,0.34,0.18,0.06,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.44,0.02,0.13,0.18,0.23,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.16,0.02,0.08,0.16,0.47,0.11,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.27,0.23,0.27,0.12,0.04,0.05,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.0,0.03,0.04,0.54,0.07,0.26,0.05,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.01,0.0,0.0,0.0,0.98,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.02,0.02,0.02,0.05,0.87,0.0,0.01,0.01,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.9,0.05,0.01,0.0,0.01,0.01,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.99,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.04,0.0,0.01,0.63,0.08,0.0,0.05,0.02,0.03,0.02,0.03,0.04,0.04,0.0,0.0,0.0],[0.08,0.01,0.87,0.0,0.02,0.0,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.94,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.02,0.0,0.0,0.0],[0.98,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]],[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.16,0.15,0.7,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.17,0.19,0.63,0.02,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.47,0.03,0.21,0.26,0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.19,0.09,0.03,0.28,0.06,0.35,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.33,0.36,0.08,0.08,0.09,0.04,0.02,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.05,0.03,0.03,0.14,0.11,0.06,0.12,0.47,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.02,0.97,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.04,0.0,0.0,0.95,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0,0.03,0.01,0.0,0.0,0.94,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.0,0.03,0.0,0.56,0.01,0.0,0.12,0.06,0.11,0.07,0.02,0.0,0.0,0.0,0.0],[0.02,0.0,0.0,0.97,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.01,0.0,0.9,0.01,0.04,0.01,0.0,0.0,0.02,0.0,0.0,0.0,0.0,0.01,0.0,0.0],[0.01,0.99,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.97,0.0,0.01,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]]]]};
+const full=[...TR.labels,'3'];   // the sequence the rows are predicting from
+let tb=1,th=1,trow=8;
+$('hsel').innerHTML=[0,1].map(b=>[0,1,2,3].map(h=>`<button data-b="${b}" data-h="${h}">block ${b+1} · head ${h+1}</button>`).join('')).join('');
+function drawTrained(){
+  const M=TR.maps[tb][th],L=TR.labels;
+  $('tm').innerHTML=`<div class="h"></div>`+L.map(l=>`<div class="h">${l}</div>`).join('')+
+    M.map((row,i)=>`<div class="h ${i>=8?'ans':''}" style="font-weight:${i===trow?800:600}">${L[i]}</div>`+row.map((v,j)=>j>i?`<div style="background:repeating-linear-gradient(135deg,var(--panel) 0 4px,var(--rule) 4px 5px)"></div>`:`<div class="c ${i===trow?'row':''}" data-r="${i}" title="${pct(v)}" style="${att(v)}"></div>`).join('')).join('');
+  document.querySelectorAll('#hsel button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.b===tb&&+b.dataset.h===th));
+  const row=M[trow],j=row.indexOf(Math.max(...row)),ans=trow>=8;
+  $('tinfo').innerHTML=`<h3>Row ${trow+1}: reading "${L[trow]}"</h3>
+  <p>${ans?`Here the model must write the next answer digit, <b>${full[trow+1]}</b>.`:`This is still the input, so nothing is scored here; the model is just reading.`}</p>
+  <p>Block ${tb+1}, head ${th+1} puts <b>${pct(row[j])}</b> of its attention on position ${j+1} (the digit <b>${L[j]}</b>)${ans&&L[j]===full[trow+1]&&j<8?', which is exactly the digit it has to copy.':'.'}</p>
+  <p class="note" style="margin:0">In block 2, every head's answer rows form a diagonal running back from the separator: to write the k-th output digit, look at input position 9 − k. Nobody programmed that; training found it.</p>`;
+}
+$('hsel').onclick=e=>{const b=e.target.dataset.b;if(b!==undefined){tb=+b;th=+e.target.dataset.h;drawTrained()}};
+$('tm').onclick=e=>{const r=e.target.dataset.r;if(r!==undefined){trow=+r;drawTrained()}};
+
+drawMain();drawPath();drawTrained();
+}
+</script>
+</body>
+</html>
