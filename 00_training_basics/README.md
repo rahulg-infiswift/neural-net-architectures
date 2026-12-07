@@ -59,7 +59,7 @@ SGD B=1              1  0.05          600          60000      0.0386    98.17%
 
 ## Visual explainer
 
-[`training_basics_explained.html`](training_basics_explained.html) is an interactive page. Download it or clone the repo, then open it in a browser (`open 00_training_basics/training_basics_explained.html` on macOS); GitHub only shows the source. It covers:
+**[Open the interactive page](https://rahulg-infiswift.github.io/neural-net-architectures/00_training_basics/training_basics_explained.html)** (hosted on GitHub Pages). The source is [`training_basics_explained.html`](training_basics_explained.html); to use it offline, open that file in a browser. It covers:
 
 * a two-weight model (`y = w·x + b`) fitted to 24 points, stepped one batch at a time: the shuffled sample order cut into batches, the batch's points on the data, and the weights' path down the loss bowl (one dot per update)
 * the per-sample gradients for the current batch, their mean, and the single update made from it

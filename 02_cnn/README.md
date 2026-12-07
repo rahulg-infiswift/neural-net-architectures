@@ -31,7 +31,7 @@ Both fit the training set perfectly. Only the CNN learned "a horizontal bar is a
 
 ## Visual explainer
 
-[`cnn_explained.html`](cnn_explained.html) is an interactive page. Download it or clone the repo, then open it in a browser (`open 02_cnn/cnn_explained.html` on macOS); GitHub only shows the source. It covers:
+**[Open the interactive page](https://rahulg-infiswift.github.io/neural-net-architectures/02_cnn/cnn_explained.html)** (hosted on GitHub Pages). The source is [`cnn_explained.html`](cnn_explained.html); to use it offline, open that file in a browser. It covers:
 
 * the 3×3 filter stepping over the 6×6 image from `conv_by_hand.py`, with the 9 products and their sum at each position (draw your own image, or type in your own filter)
 * the same convolution drawn as a 16×36 dense weight matrix: mostly zeros, with the same 9 weights repeated in every row (576 vs 9 weights)

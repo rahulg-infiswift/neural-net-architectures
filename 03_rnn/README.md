@@ -103,7 +103,7 @@ For most sequence tasks, **Transformers** have replaced RNNs. A Transformer look
 
 ## Visual explainer: what each weight means
 
-[`rnn_weights_explained.html`](rnn_weights_explained.html) is an interactive page. Download it or clone the repo, then open it in a browser (`open 03_rnn/rnn_weights_explained.html` on macOS); GitHub only shows the source. It covers:
+**[Open the interactive page](https://rahulg-infiswift.github.io/neural-net-architectures/03_rnn/rnn_weights_explained.html)** (hosted on GitHub Pages). The source is [`rnn_weights_explained.html`](rnn_weights_explained.html); to use it offline, open that file in a browser. It covers:
 
 * the FFN and the RNN cell side by side at neuron level: **W_x = the FFN's W₁, W_y = its W₂, and W_h is the only new weight**
 * an unrolled RNN you step through, showing the real sum each hidden neuron computes at every step

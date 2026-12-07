@@ -10,6 +10,14 @@ Small, runnable examples for learning how the core neural network architectures 
 | [03](03_rnn/) | Recurrent (RNN, LSTM) | **time**: order matters, carry a memory | predict / classify waves, remember across long gaps |
 | 04 | Transformer | *coming next* | |
 
+## Interactive explainers
+
+Open these in the browser:
+
+* [Batches, steps and epochs](https://rahulg-infiswift.github.io/neural-net-architectures/00_training_basics/training_basics_explained.html): one update per batch, watched on a loss bowl
+* [CNN filters](https://rahulg-infiswift.github.io/neural-net-architectures/02_cnn/cnn_explained.html): a 3×3 filter sliding over an image, and why weight sharing generalises
+* [RNN weights](https://rahulg-infiswift.github.io/neural-net-architectures/03_rnn/rnn_weights_explained.html): the FFN you know plus one extra weight matrix, stepped through time
+
 ## Setup
 
 ```bash
